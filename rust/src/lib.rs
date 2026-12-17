@@ -59,12 +59,30 @@ mod tests {
     #[test]
     fn each_failed_gate_forces_abstention() {
         let cases = [
-            CertificateFacts { complete: false, ..PASSING },
-            CertificateFacts { rank_full: false, ..PASSING },
-            CertificateFacts { well_conditioned: false, ..PASSING },
-            CertificateFacts { residual_within_tolerance: false, ..PASSING },
-            CertificateFacts { coefficients_match: false, ..PASSING },
-            CertificateFacts { obligations_pass: false, ..PASSING },
+            CertificateFacts {
+                complete: false,
+                ..PASSING
+            },
+            CertificateFacts {
+                rank_full: false,
+                ..PASSING
+            },
+            CertificateFacts {
+                well_conditioned: false,
+                ..PASSING
+            },
+            CertificateFacts {
+                residual_within_tolerance: false,
+                ..PASSING
+            },
+            CertificateFacts {
+                coefficients_match: false,
+                ..PASSING
+            },
+            CertificateFacts {
+                obligations_pass: false,
+                ..PASSING
+            },
         ];
 
         for facts in cases {
