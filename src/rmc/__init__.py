@@ -1,13 +1,5 @@
 """RMC: Reuse, Memory, Certificate."""
 
-from .evidence import (
-    EvidencePayloadError,
-    EvidenceVerification,
-    build_evidence_payload,
-    serialize_evidence_payload,
-    sha256_hex,
-    verify_evidence_payload,
-)
 from .certificate import (
     CertificateEngine,
     CertificateInputError,
@@ -16,6 +8,14 @@ from .certificate import (
     ProbeSample,
     ScalarObligation,
     decompose_terms,
+)
+from .evidence import (
+    EvidencePayloadError,
+    EvidenceVerification,
+    build_evidence_payload,
+    serialize_evidence_payload,
+    sha256_hex,
+    verify_evidence_payload,
 )
 from .memory import RepairEstimate, RepairMemory
 from .planner import CertificateReport, Decision, Finding, RepairPlan, RepairPlanner
