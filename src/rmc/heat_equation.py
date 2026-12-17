@@ -1,6 +1,9 @@
+# ruff: noqa: E501, E701, E702
 """Python producer and mirror verifier for the finite-grid FTCS heat benchmark."""
 from __future__ import annotations
-import hashlib, json, math
+import hashlib
+import json
+import math
 from collections.abc import Mapping
 from typing import Any
 
