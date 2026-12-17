@@ -75,14 +75,14 @@ def _canonical_json(value: Any) -> str:
     )
 
 
-def _number(value: Any, name: str) -> float:
+def _number(value: Any, name: str, *, allow_infinity: bool = False) -> float:
     if not isinstance(value, str):
         raise EvidencePayloadError(f"{name} must be a decimal string")
     try:
         parsed = float(value)
     except ValueError as exc:
         raise EvidencePayloadError(f"{name} must be a decimal string") from exc
-    if not isfinite(parsed):
+    if parsed != parsed or (not allow_infinity and not isfinite(parsed)):
         raise EvidencePayloadError(f"{name} must be finite")
     return parsed
 
@@ -145,8 +145,7 @@ def build_evidence_payload(
             for name in _BINDING_NAMES
         },
         "probe_design": {
-            "probe_count": len(report.decomposition.coefficients) * 0
-            + getattr(report, "probe_count", 0),
+            "probe_count": decomposition.probe_count,
             "term_count": len(decomposition.term_names),
             "rank": decomposition.rank,
             "condition_number": format(decomposition.condition_number, ".17g"),
@@ -244,11 +243,13 @@ def verify_evidence_payload(
         design["term_count"],
         design["rank"],
     )
-    condition = _number(design["condition_number"], "condition_number")
+    condition = _number(
+        design["condition_number"], "condition_number", allow_infinity=True
+    )
     max_condition = _number(design["max_condition_number"], "max_condition_number")
     if term_count <= 0 or probe_count < term_count or rank != term_count:
         reasons.append("rank_or_probe_count_failure")
-    if max_condition <= 1 or condition > max_condition:
+    if max_condition <= 1 or not isfinite(condition) or condition > max_condition:
         reasons.append("ill_conditioned")
 
     decomp = _expect_keys(
