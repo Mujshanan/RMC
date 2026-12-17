@@ -74,6 +74,8 @@ def verify_heat_payload(payload: Mapping[str, Any] | str, artifacts: Mapping[str
     if any(not isinstance(value, str) for value in ph.values()): raise ValueError("physics values must be decimal strings")
     alpha,dx,dt,rt,it,bt,gt,mr=(float(ph[k]) for k in ("alpha","dx","dt","residual_tolerance","initial_tolerance","boundary_tolerance","grid_tolerance","max_stability_number"))
     if not all(math.isfinite(x) for x in (alpha,dx,dt,rt,it,bt,gt,mr)) or min(alpha,dx,dt)<=0 or min(rt,it,bt,gt,mr)<0: raise ValueError("invalid numeric contract")
+    if (alpha, rt, it, bt, gt, mr) != (0.1, 1e-12, 1e-10, 1e-12, 1e-12, 0.5):
+        raise ValueError("payload differs from verifier-pinned heat policy")
     if not isinstance(rows,list) or len(rows)!=nt+1 or any(not isinstance(row,list) or len(row)!=nx+1 for row in rows): raise ValueError("solution shape mismatch")
     if any(not isinstance(x, str) for row in rows for x in row): raise ValueError("solution values must be decimal strings")
     u=[[float(x) for x in row] for row in rows]
