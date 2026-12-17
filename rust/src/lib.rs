@@ -423,7 +423,9 @@ mod tests {
     }
 }
 
-//! Independent verifier for the finite-grid 1-D FTCS heat equation.
+#[rustfmt::skip]
+mod heat_equation {
+
 use serde_json::Value;
 use sha2::{Digest,Sha256};
 use std::collections::BTreeSet;
@@ -450,7 +452,7 @@ pub fn verify_heat_payload(input:&str,a:&HeatArtifacts<'_>)->Result<HeatVerifica
  if sha(bytes.as_bytes())!=digest{return Err("payload digest mismatch".into())}
  keys(&p["bindings"],&["solver_sha256","contract_sha256","config_sha256","environment_sha256"],"bindings")?;
  let mut reasons=Vec::new();
- for(n,b)in[("solver",a.solver),("contract",a.contract),("config",a.config),("environment",a.environment)]{if p["bindings"][format!("{n}_sha256")].as_str()!=Some(&sha(b)){reasons.push(format!("artifact_binding_mismatch:{n}"))}}
+ for(n,b)in[("solver",a.solver),("contract",a.contract),("config",a.config),("environment",a.environment)]{let expected_hash=sha(b);if p["bindings"][format!("{n}_sha256")].as_str()!=Some(expected_hash.as_str()){reasons.push(format!("artifact_binding_mismatch:{n}"))}}
  let ph=&p["physics"];keys(ph,&["alpha","dx","dt","residual_tolerance","initial_tolerance","boundary_tolerance","max_stability_number"],"physics")?;
  let alpha=num(ph,"alpha","physics")?;let dx=num(ph,"dx","physics")?;let dt=num(ph,"dt","physics")?;
  let rt=num(ph,"residual_tolerance","physics")?;let it=num(ph,"initial_tolerance","physics")?;let bt=num(ph,"boundary_tolerance","physics")?;let mr=num(ph,"max_stability_number","physics")?;
@@ -489,3 +491,6 @@ mod heat_tests {
  #[test]fn rejects_boundary(){let mut p:serde_json::Value=serde_json::from_str(&payload()).unwrap();p["solution"][2][0]="0.01".into();resign(&mut p);assert!(verify_heat_payload(&p.to_string(),&A).unwrap().reasons.contains(&"boundary_condition_mismatch".into()));}
  #[test]fn rejects_unstable(){let mut p:serde_json::Value=serde_json::from_str(&payload()).unwrap();p["physics"]["dt"]="1".into();resign(&mut p);assert!(verify_heat_payload(&p.to_string(),&A).unwrap().reasons.contains(&"stability_limit_exceeded".into()));}
 }
+
+}
+pub use heat_equation::{verify_heat_payload, HeatArtifacts, HeatVerification};
