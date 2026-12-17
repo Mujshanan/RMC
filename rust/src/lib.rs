@@ -132,7 +132,7 @@ pub fn verify_payload(input: &str, artifacts: &ArtifactBytes<'_>) -> Result<Veri
     if term_count == 0 || probe_count < term_count || rank != term_count {
         reasons.push("rank_or_probe_count_failure".into());
     }
-    if max_cond <= 1.0 || !cond.is_finite() || cond > max_cond {
+    if max_cond <= 1.0 || !cond.is_finite() || cond < 1.0 || cond > max_cond {
         reasons.push("ill_conditioned".into());
     }
 
@@ -150,7 +150,10 @@ pub fn verify_payload(input: &str, artifacts: &ArtifactBytes<'_>) -> Result<Veri
 
     let coeffs = d.get("coefficients").and_then(Value::as_object).ok_or_else(|| error("coefficients must be object"))?;
     let expected = d.get("expected_coefficients").and_then(Value::as_object).ok_or_else(|| error("expected_coefficients must be object"))?;
-    if coeffs.is_empty() || coeffs.keys().collect::<BTreeSet<_>>() != expected.keys().collect::<BTreeSet<_>>() {
+    if coeffs.is_empty()
+        || coeffs.len() != term_count as usize
+        || coeffs.keys().collect::<BTreeSet<_>>() != expected.keys().collect::<BTreeSet<_>>()
+    {
         return Err(error("coefficient maps must have identical non-empty keys"));
     }
     for (name, expected_value) in expected {
