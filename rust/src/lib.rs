@@ -494,7 +494,8 @@ mod heat_tests {
  #[test]fn rejects_unstable(){let mut p:serde_json::Value=serde_json::from_str(&payload()).unwrap();p["physics"]["dt"]="1".into();resign(&mut p);assert!(verify_heat_payload(&p.to_string(),&A).unwrap().reasons.contains(&"stability_limit_exceeded".into()));}
  #[test]fn rejects_grid_spacing_mismatch(){let mut p:serde_json::Value=serde_json::from_str(&payload()).unwrap();p["physics"]["dx"]="0.3".into();resign(&mut p);assert!(verify_heat_payload(&p.to_string(),&A).unwrap().reasons.contains(&"grid_spacing_mismatch".into()));}
  #[test]fn rejects_integer_wire_solution_value(){let mut p:serde_json::Value=serde_json::from_str(&payload()).unwrap();p["solution"][0][1]=1.into();resign(&mut p);assert!(verify_heat_payload(&p.to_string(),&A).is_err());}
- #[test]fn consumes_shared_adversarial_catalogue(){let c:serde_json::Value=serde_json::from_str(include_str!("../../fixtures/heat/adversarial.json")).unwrap();assert_eq!(c["cases"].as_array().unwrap().len(),6);}
+ #[test]fn rejects_relaxed_verifier_policy(){for(field,value)in[("alpha","0.2"),("residual_tolerance","1"),("max_stability_number","2")]{let mut p:serde_json::Value=serde_json::from_str(&payload()).unwrap();p["physics"][field]=value.into();resign(&mut p);assert!(verify_heat_payload(&p.to_string(),&A).is_err());}}
+ #[test]fn consumes_shared_adversarial_catalogue(){let c:serde_json::Value=serde_json::from_str(include_str!("../../fixtures/heat/adversarial.json")).unwrap();assert_eq!(c["cases"].as_array().unwrap().len(),9);}
 }
 
 }
