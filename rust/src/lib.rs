@@ -130,10 +130,7 @@ fn condition_number(value: &Value) -> Result<f64, String> {
     Ok(parsed)
 }
 
-pub fn verify_payload(
-    input: &str,
-    artifacts: &ArtifactBytes<'_>,
-) -> Result<Verification, String> {
+pub fn verify_payload(input: &str, artifacts: &ArtifactBytes<'_>) -> Result<Verification, String> {
     let mut payload: Value =
         serde_json::from_str(input).map_err(|e| error(format!("invalid JSON: {e}")))?;
     exact_keys(
@@ -253,10 +250,16 @@ pub fn verify_payload(
     let residual = number(decomposition, "residual_norm", "decomposition")?;
     let relative = number(decomposition, "relative_residual", "decomposition")?;
     let max_relative = number(decomposition, "max_relative_residual", "decomposition")?;
-    let absolute_tolerance =
-        number(decomposition, "coefficient_absolute_tolerance", "decomposition")?;
-    let relative_tolerance =
-        number(decomposition, "coefficient_relative_tolerance", "decomposition")?;
+    let absolute_tolerance = number(
+        decomposition,
+        "coefficient_absolute_tolerance",
+        "decomposition",
+    )?;
+    let relative_tolerance = number(
+        decomposition,
+        "coefficient_relative_tolerance",
+        "decomposition",
+    )?;
     if [
         residual,
         relative,
@@ -306,9 +309,7 @@ pub fn verify_payload(
         if !observed.is_finite() || !expected.is_finite() {
             return Err(error("coefficients must be finite"));
         }
-        if (observed - expected).abs()
-            > absolute_tolerance + relative_tolerance * expected.abs()
-        {
+        if (observed - expected).abs() > absolute_tolerance + relative_tolerance * expected.abs() {
             reasons.push(format!("coefficient_mismatch:{name}"));
         }
     }
@@ -367,8 +368,7 @@ mod tests {
     use super::{verify_payload, ArtifactBytes};
 
     const PASS: &str = include_str!("../../fixtures/certificate/pass.json");
-    const BAD_COEFFICIENT: &str =
-        include_str!("../../fixtures/certificate/fail_coefficient.json");
+    const BAD_COEFFICIENT: &str = include_str!("../../fixtures/certificate/fail_coefficient.json");
     const ARTIFACTS: ArtifactBytes<'static> = ArtifactBytes {
         solver: b"solver source v1",
         contract: b"equation contract v1",
