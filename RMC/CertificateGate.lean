@@ -48,7 +48,8 @@ theorem accept_implies_complete (facts : CertificateFacts)
   have hall : allGatesPass facts = true :=
     (accept_iff_all_gates facts).mp h
   simp [allGatesPass] at hall
-  exact hall.1
+  rcases hall with ⟨⟨⟨⟨⟨hcomplete, _⟩, _⟩, _⟩, _⟩, _⟩
+  exact hcomplete
 
 /-- An incomplete report can never be accepted. -/
 theorem incomplete_abstains (facts : CertificateFacts)
