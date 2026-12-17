@@ -40,7 +40,7 @@ inductive Verdict where
 def decideCertificate (facts : CertificateFacts) : Verdict :=
   if allGatesPass facts = true then Verdict.accept else Verdict.abstain
 
-/-- The central contract: acceptance is equivalent to all six gates passing. -/
+/-- The central contract: acceptance is equivalent to all eight gates passing. -/
 theorem accept_iff_all_gates (facts : CertificateFacts) :
     decideCertificate facts = Verdict.accept ↔ allGatesPass facts = true := by
   simp [decideCertificate]
@@ -52,7 +52,7 @@ theorem accept_implies_complete (facts : CertificateFacts)
   have hall : allGatesPass facts = true :=
     (accept_iff_all_gates facts).mp h
   simp [allGatesPass] at hall
-  rcases hall with ⟨⟨⟨⟨⟨hcomplete, _⟩, _⟩, _⟩, _⟩, _⟩
+  rcases hall with ⟨⟨⟨⟨⟨⟨⟨hcomplete, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩
   exact hcomplete
 
 /-- An incomplete report can never be accepted. -/
