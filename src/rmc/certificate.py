@@ -32,6 +32,7 @@ class ProbeSample:
 @dataclass(frozen=True, slots=True)
 class DecompositionResult:
     term_names: tuple[str, ...]
+    probe_count: int
     coefficients: tuple[float, ...]
     rank: int
     condition_number: float
@@ -178,6 +179,7 @@ def decompose_terms(
 
     return DecompositionResult(
         term_names=names,
+        probe_count=len(samples),
         coefficients=tuple(float(value) for value in coefficients_array),
         rank=int(rank),
         condition_number=condition_number,
