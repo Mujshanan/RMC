@@ -422,3 +422,70 @@ mod tests {
         assert!(verify_payload(&changed, &ARTIFACTS).is_err());
     }
 }
+
+//! Independent verifier for the finite-grid 1-D FTCS heat equation.
+use serde_json::Value;
+use sha2::{Digest,Sha256};
+use std::collections::BTreeSet;
+
+pub struct HeatArtifacts<'a>{pub solver:&'a [u8],pub contract:&'a [u8],pub config:&'a [u8],pub environment:&'a [u8]}
+#[derive(Debug,PartialEq,Eq)] pub struct HeatVerification{pub accepted:bool,pub reasons:Vec<String>}
+fn sha(b:&[u8])->String{Sha256::digest(b).iter().map(|x|format!("{x:02x}")).collect()}
+fn canon(v:&Value,o:&mut String)->Result<(),String>{match v{
+ Value::Null=>o.push_str("null"),Value::Bool(b)=>o.push_str(if *b{"true"}else{"false"}),
+ Value::Number(n)=>if let Some(i)=n.as_i64(){o.push_str(&i.to_string())}else if let Some(i)=n.as_u64(){o.push_str(&i.to_string())}else{return Err("float JSON number forbidden".into())},
+ Value::String(s)=>o.push_str(&serde_json::to_string(s).map_err(|e|e.to_string())?),
+ Value::Array(a)=>{o.push('[');for(i,x)in a.iter().enumerate(){if i>0{o.push(',')}canon(x,o)?}o.push(']')},
+ Value::Object(m)=>{o.push('{');let mut e:Vec<_>=m.iter().collect();e.sort_by(|a,b|a.0.cmp(b.0));for(i,(k,x))in e.iter().enumerate(){if i>0{o.push(',')}o.push_str(&serde_json::to_string(k).map_err(|e|e.to_string())?);o.push(':');canon(x,o)?}o.push('}')}
+}Ok(())}
+fn keys(v:&Value,ks:&[&str],name:&str)->Result<(),String>{let m=v.as_object().ok_or(format!("{name} not object"))?;let a:BTreeSet<_>=m.keys().map(String::as_str).collect();let e:BTreeSet<_>=ks.iter().copied().collect();if a!=e{return Err(format!("{name} key mismatch"))}Ok(())}
+fn num(v:&Value,k:&str,p:&str)->Result<f64,String>{let s=v.get(k).and_then(Value::as_str).ok_or(format!("{p}.{k} not decimal string"))?;let x=s.parse::<f64>().map_err(|_|format!("{p}.{k} invalid"))?;if !x.is_finite(){return Err(format!("{p}.{k} nonfinite"))}Ok(x)}
+fn int(v:&Value,k:&str,p:&str)->Result<usize,String>{v.get(k).and_then(Value::as_u64).map(|x|x as usize).ok_or(format!("{p}.{k} not integer"))}
+pub fn verify_heat_payload(input:&str,a:&HeatArtifacts<'_>)->Result<HeatVerification,String>{
+ let p:Value=serde_json::from_str(input).map_err(|e|e.to_string())?;
+ keys(&p,&["schema_version","physics","grid","solution","bindings","complete","payload_sha256"],"payload")?;
+ if int(&p,"schema_version","payload")?!=1{return Err("unsupported schema".into())}
+ let digest=p["payload_sha256"].as_str().ok_or("digest missing")?;
+ let mut unsigned=p.clone();unsigned.as_object_mut().unwrap().remove("payload_sha256");let mut bytes=String::new();canon(&unsigned,&mut bytes)?;
+ if sha(bytes.as_bytes())!=digest{return Err("payload digest mismatch".into())}
+ keys(&p["bindings"],&["solver_sha256","contract_sha256","config_sha256","environment_sha256"],"bindings")?;
+ let mut reasons=Vec::new();
+ for(n,b)in[("solver",a.solver),("contract",a.contract),("config",a.config),("environment",a.environment)]{if p["bindings"][format!("{n}_sha256")].as_str()!=Some(&sha(b)){reasons.push(format!("artifact_binding_mismatch:{n}"))}}
+ let ph=&p["physics"];keys(ph,&["alpha","dx","dt","residual_tolerance","initial_tolerance","boundary_tolerance","max_stability_number"],"physics")?;
+ let alpha=num(ph,"alpha","physics")?;let dx=num(ph,"dx","physics")?;let dt=num(ph,"dt","physics")?;
+ let rt=num(ph,"residual_tolerance","physics")?;let it=num(ph,"initial_tolerance","physics")?;let bt=num(ph,"boundary_tolerance","physics")?;let mr=num(ph,"max_stability_number","physics")?;
+ if alpha<=0.||dx<=0.||dt<=0.||[rt,it,bt,mr].iter().any(|x|*x<0.){return Err("invalid numeric contract".into())}
+ keys(&p["grid"],&["nx","nt"],"grid")?;let nx=int(&p["grid"],"nx","grid")?;let nt=int(&p["grid"],"nt","grid")?;if nx<2||nt<1{return Err("invalid grid".into())}
+ let rows=p["solution"].as_array().ok_or("solution not array")?;if rows.len()!=nt+1{return Err("time shape mismatch".into())}
+ let mut u=Vec::new();for row in rows{let cells=row.as_array().ok_or("row not array")?;if cells.len()!=nx+1{return Err("space shape mismatch".into())}let mut r=Vec::new();for x in cells{let s=x.as_str().ok_or("solution values must be strings")?;let v=s.parse::<f64>().map_err(|_|"invalid solution value")?;if !v.is_finite(){return Err("nonfinite solution".into())}r.push(v)}u.push(r)}
+ let ratio=alpha*dt/(dx*dx);if !ratio.is_finite(){return Err("nonfinite stability number".into())}if ratio>mr{reasons.push("stability_limit_exceeded".into())}
+ for i in 0..=nx{let exact=(std::f64::consts::PI*i as f64/nx as f64).sin();if (u[0][i]-exact).abs()>it{reasons.push("initial_condition_mismatch".into());break}}
+ for row in &u{if row[0].abs()>bt||row[nx].abs()>bt{reasons.push("boundary_condition_mismatch".into());break}}
+ let mut residual:f64=0.;for n in 0..nt{for i in 1..nx{let expected=u[n][i]+ratio*(u[n][i-1]-2.*u[n][i]+u[n][i+1]);residual=residual.max((u[n+1][i]-expected).abs())}}
+ if residual>rt{reasons.push("discrete_pde_residual_exceeded".into())}
+ let complete=p["complete"].as_bool().ok_or("complete not bool")?;if !complete{reasons.push("incomplete_certificate".into())}
+ Ok(HeatVerification{accepted:reasons.is_empty(),reasons})
+}
+
+#[cfg(test)]
+mod heat_tests {
+ use super::{verify_heat_payload,HeatArtifacts};
+ const A:HeatArtifacts<'static>=HeatArtifacts{solver:b"rmc heat solver fixture v1",contract:b"u_t = alpha u_xx; x in [0,1]; zero Dirichlet; sin(pi*x) initial",config:b"nx=4;nt=4;alpha=0.1;dx=0.25;dt=0.05",environment:b"python=3.11;rust=stable;benchmark=ftcs-v1"};
+ fn payload()->String{
+  let alpha=0.1f64;let dx=0.25f64;let dt=0.05f64;let r=alpha*dt/(dx*dx);
+  let mut u=vec![vec![0.0f64;5];5];for i in 0..=4{u[0][i]=(std::f64::consts::PI*i as f64/4.0).sin()}u[0][0]=0.;u[0][4]=0.;
+  for n in 0..4{for i in 1..4{u[n+1][i]=u[n][i]+r*(u[n][i-1]-2.*u[n][i]+u[n][i+1]);}}
+  let artifacts=[("solver",A.solver),("contract",A.contract),("config",A.config),("environment",A.environment)];
+  let bindings=artifacts.iter().map(|(k,v)|(format!("{k}_sha256"),serde_json::Value::String(super::sha(v)))).collect::<serde_json::Map<_,_>>();
+  let solution=u.iter().map(|row|serde_json::Value::Array(row.iter().map(|x|serde_json::Value::String(format!("{x:.17}"))).collect())).collect::<Vec<_>>();
+  let mut p=serde_json::json!({"schema_version":1,"physics":{"alpha":"0.10000000000000001","dx":"0.25","dt":"0.050000000000000003","residual_tolerance":"1e-12","initial_tolerance":"1e-10","boundary_tolerance":"1e-12","max_stability_number":"0.5"},"grid":{"nx":4,"nt":4},"solution":solution,"bindings":bindings,"complete":true});
+  let mut s=String::new();super::canon(&p,&mut s).unwrap();p["payload_sha256"]=serde_json::Value::String(super::sha(s.as_bytes()));p.to_string()
+ }
+ fn resign(p:&mut serde_json::Value){p.as_object_mut().unwrap().remove("payload_sha256");let mut s=String::new();super::canon(p,&mut s).unwrap();p["payload_sha256"]=serde_json::Value::String(super::sha(s.as_bytes()));}
+ #[test]fn accepts_reference(){assert!(verify_heat_payload(&payload(),&A).unwrap().accepted)}
+ #[test]fn rejects_wrong_sign(){let mut p:serde_json::Value=serde_json::from_str(&payload()).unwrap();for row in p["solution"].as_array_mut().unwrap().iter_mut().skip(1){for x in row.as_array_mut().unwrap().iter_mut().skip(1).take(3){let v=x.as_str().unwrap().parse::<f64>().unwrap();*x=serde_json::Value::String(format!("{:.17}",-v));}}resign(&mut p);let r=verify_heat_payload(&p.to_string(),&A).unwrap();assert!(r.reasons.contains(&"discrete_pde_residual_exceeded".into()));}
+ #[test]fn rejects_wrong_scale(){let mut p:serde_json::Value=serde_json::from_str(&payload()).unwrap();for row in p["solution"].as_array_mut().unwrap(){for x in row.as_array_mut().unwrap().iter_mut().skip(1).take(3){let v=x.as_str().unwrap().parse::<f64>().unwrap();*x=serde_json::Value::String(format!("{:.17}",1.1*v));}}resign(&mut p);let r=verify_heat_payload(&p.to_string(),&A).unwrap();assert!(r.reasons.contains(&"initial_condition_mismatch".into()));}
+ #[test]fn rejects_initial(){let mut p:serde_json::Value=serde_json::from_str(&payload()).unwrap();p["solution"][0][2]="0.5".into();resign(&mut p);assert!(verify_heat_payload(&p.to_string(),&A).unwrap().reasons.contains(&"initial_condition_mismatch".into()));}
+ #[test]fn rejects_boundary(){let mut p:serde_json::Value=serde_json::from_str(&payload()).unwrap();p["solution"][2][0]="0.01".into();resign(&mut p);assert!(verify_heat_payload(&p.to_string(),&A).unwrap().reasons.contains(&"boundary_condition_mismatch".into()));}
+ #[test]fn rejects_unstable(){let mut p:serde_json::Value=serde_json::from_str(&payload()).unwrap();p["physics"]["dt"]="1".into();resign(&mut p);assert!(verify_heat_payload(&p.to_string(),&A).unwrap().reasons.contains(&"stability_limit_exceeded".into()));}
+}
