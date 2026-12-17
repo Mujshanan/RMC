@@ -46,7 +46,7 @@ def build_heat_payload(values: list[list[float]], artifacts: Mapping[str, bytes]
     p={
       "schema_version":1,
       "physics":{"alpha":format(alpha,".17g"),"dx":format(dx,".17g"),"dt":format(dt,".17g"),
-        "residual_tolerance":"1e-12","initial_tolerance":"1e-10","boundary_tolerance":"1e-12","max_stability_number":"0.5"},
+        "residual_tolerance":"1e-12","initial_tolerance":"1e-10","boundary_tolerance":"1e-12","grid_tolerance":"1e-12","max_stability_number":"0.5"},
       "grid":{"nx":nx,"nt":nt},
       "solution":[[format(float(x),".17g") for x in row] for row in values],
       "bindings":{f"{k}_sha256":hashlib.sha256(artifacts[k]).hexdigest() for k in ARTIFACT_NAMES},
@@ -67,16 +67,19 @@ def verify_heat_payload(payload: Mapping[str, Any] | str, artifacts: Mapping[str
     for k in ARTIFACT_NAMES:
         if b[f"{k}_sha256"]!=hashlib.sha256(artifacts[k]).hexdigest(): reasons.append(f"artifact_binding_mismatch:{k}")
     ph=payload["physics"]; g=payload["grid"]; rows=payload["solution"]
-    if set(ph)!={"alpha","dx","dt","residual_tolerance","initial_tolerance","boundary_tolerance","max_stability_number"}: raise ValueError("physics schema mismatch")
+    if set(ph)!={"alpha","dx","dt","residual_tolerance","initial_tolerance","boundary_tolerance","grid_tolerance","max_stability_number"}: raise ValueError("physics schema mismatch")
     if set(g)!={"nx","nt"}: raise ValueError("grid schema mismatch")
     nx,nt=g["nx"],g["nt"]
     if not isinstance(nx,int) or isinstance(nx,bool) or not isinstance(nt,int) or isinstance(nt,bool) or nx<2 or nt<1: raise ValueError("invalid grid")
-    alpha,dx,dt,rt,it,bt,mr=(float(ph[k]) for k in ("alpha","dx","dt","residual_tolerance","initial_tolerance","boundary_tolerance","max_stability_number"))
-    if not all(math.isfinite(x) for x in (alpha,dx,dt,rt,it,bt,mr)) or min(alpha,dx,dt)<=0 or min(rt,it,bt,mr)<0: raise ValueError("invalid numeric contract")
+    if any(not isinstance(value, str) for value in ph.values()): raise ValueError("physics values must be decimal strings")
+    alpha,dx,dt,rt,it,bt,gt,mr=(float(ph[k]) for k in ("alpha","dx","dt","residual_tolerance","initial_tolerance","boundary_tolerance","grid_tolerance","max_stability_number"))
+    if not all(math.isfinite(x) for x in (alpha,dx,dt,rt,it,bt,mr)) or min(alpha,dx,dt)<=0 or min(rt,it,bt,gt,mr)<0: raise ValueError("invalid numeric contract")
     if not isinstance(rows,list) or len(rows)!=nt+1 or any(not isinstance(row,list) or len(row)!=nx+1 for row in rows): raise ValueError("solution shape mismatch")
+    if any(not isinstance(x, str) for row in rows for x in row): raise ValueError("solution values must be decimal strings")
     u=[[float(x) for x in row] for row in rows]
     if any(not math.isfinite(x) for row in u for x in row): raise ValueError("non-finite solution")
     r=alpha*dt/(dx*dx)
+    if abs(dx-1.0/nx)>gt: reasons.append("grid_spacing_mismatch")
     if r>mr: reasons.append("stability_limit_exceeded")
     if any(abs(u[0][i]-math.sin(math.pi*i/nx))>it for i in range(nx+1)): reasons.append("initial_condition_mismatch")
     if any(abs(row[0])>bt or abs(row[-1])>bt for row in u): reasons.append("boundary_condition_mismatch")
