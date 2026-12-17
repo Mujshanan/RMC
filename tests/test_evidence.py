@@ -82,3 +82,11 @@ def test_missing_artifact_binding_is_rejected() -> None:
     report = CertificateEngine().certify(samples, {"a": 1.0})
     with pytest.raises(EvidencePayloadError, match="artifact_bytes"):
         build_evidence_payload(report, {"a": 1.0}, {"solver": b"only one"})
+
+def test_wrong_artifact_bytes_abstain() -> None:
+    result = verify_evidence_payload(
+        fixture("pass.json"),
+        {**ARTIFACTS, "solver": b"changed solver bytes"},
+    )
+    assert not result.accepted
+    assert "artifact_binding_mismatch:solver" in result.reasons
