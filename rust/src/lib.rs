@@ -5,6 +5,14 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
+pub struct ArtifactBytes<'a> {
+    pub solver: &'a [u8],
+    pub contract: &'a [u8],
+    pub config: &'a [u8],
+    pub probe_set: &'a [u8],
+    pub environment: &'a [u8],
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Verification {
     pub accepted: bool,
@@ -81,7 +89,7 @@ fn condition(v: &Value) -> Result<f64, String> {
     Ok(parsed)
 }
 
-pub fn verify_payload(input: &str) -> Result<Verification, String> {
+pub fn verify_payload(input: &str, artifacts: &ArtifactBytes<'_>) -> Result<Verification, String> {
     let mut payload: Value = serde_json::from_str(input).map_err(|e| error(format!("invalid JSON: {e}")))?;
     exact_keys(&payload, &["schema_version","bindings","probe_design","decomposition","obligations","complete","payload_sha256"], "payload")?;
     if integer(&payload, "schema_version", "payload")? != 1 { return Err(error("unsupported schema_version")); }
@@ -98,8 +106,19 @@ pub fn verify_payload(input: &str) -> Result<Verification, String> {
     let mut reasons = Vec::new();
     let bindings = payload.get("bindings").ok_or_else(|| error("missing bindings"))?;
     exact_keys(bindings, &["solver_sha256","contract_sha256","config_sha256","probe_set_sha256","environment_sha256"], "bindings")?;
-    for key in ["solver_sha256","contract_sha256","config_sha256","probe_set_sha256","environment_sha256"] {
-        if !valid_hash(string(bindings, key, "bindings")?) { reasons.push(format!("invalid_binding:{key}")); }
+    for (key, bytes) in [
+        ("solver_sha256", artifacts.solver),
+        ("contract_sha256", artifacts.contract),
+        ("config_sha256", artifacts.config),
+        ("probe_set_sha256", artifacts.probe_set),
+        ("environment_sha256", artifacts.environment),
+    ] {
+        let supplied_hash = string(bindings, key, "bindings")?;
+        if !valid_hash(supplied_hash) {
+            reasons.push(format!("invalid_binding:{key}"));
+        } else if sha256(bytes) != supplied_hash {
+            reasons.push(format!("artifact_binding_mismatch:{key}"));
+        }
     }
 
     let design = payload.get("probe_design").ok_or_else(|| error("missing probe_design"))?;
@@ -174,20 +193,31 @@ mod tests {
 
     #[test]
     fn accepts_shared_passing_fixture() {
-        let result = verify_payload(PASS).expect("valid fixture");
+        let result = verify_payload(PASS, &ARTIFACTS).expect("valid fixture");
         assert!(result.accepted, "{:?}", result.reasons);
     }
     #[test]
     fn abstains_on_shared_coefficient_failure() {
-        let result = verify_payload(BAD_COEFF).expect("valid fixture");
+        let result = verify_payload(BAD_COEFF, &ARTIFACTS).expect("valid fixture");
         assert!(!result.accepted);
         assert!(result.reasons.iter().any(|r| r.starts_with("coefficient_mismatch:")));
     }
     #[test]
     fn rejects_payload_tampering() {
         let changed = PASS.replace("\"relative_residual\":\"0\"", "\"relative_residual\":\"0.1\"");
-        assert!(verify_payload(&changed).is_err());
+        assert!(verify_payload(&changed, &ARTIFACTS).is_err());
     }
+    #[test]
+    fn rejects_wrong_artifact_bytes() {
+        let wrong = ArtifactBytes {
+            solver: b"different solver",
+            ..ARTIFACTS
+        };
+        let result = verify_payload(PASS, &wrong).expect("valid payload");
+        assert!(!result.accepted);
+        assert!(result.reasons.iter().any(|r| r.starts_with("artifact_binding_mismatch:")));
+    }
+
     #[test]
     fn rejects_floating_json_numbers() {
         let changed = PASS.replace("\"probe_count\":4", "\"probe_count\":4.0");
