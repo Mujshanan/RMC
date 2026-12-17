@@ -28,7 +28,9 @@ def fixture(name: str) -> str:
 def test_shared_passing_fixture_is_accepted() -> None:
     result = verify_evidence_payload(fixture("pass.json"), ARTIFACTS)
     assert result.accepted
-    assert result.payload_sha256 == "98fdd5648f2cadf979db708dc1df69c948e7bcdb80b968b9b06e2f23737bca24"
+    assert result.payload_sha256 == (
+        "98fdd5648f2cadf979db708dc1df69c948e7bcdb80b968b9b06e2f23737bca24"
+    )
 
 
 def test_shared_coefficient_failure_fixture_abstains() -> None:
