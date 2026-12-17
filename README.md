@@ -21,6 +21,29 @@ cargo test --manifest-path rust/Cargo.toml
 lake build
 ```
 
+## Lean performance profiling
+
+RMC records a non-blocking performance artifact in the `formal-and-runtime`
+workflow. It includes the Lean version, `lake build` wall/resource measurements,
+and Lean's built-in elaboration profiler output for `RMC/CertificateGate.lean`.
+Download the `rmc-lean-performance` artifact from the corresponding Actions run.
+
+The measurements are diagnostic, not acceptance gates: shared-runner wall time
+and peak memory are noisy, and the current Lean specification is small. Keep
+proof correctness and kernel checking mandatory; do not weaken proofs to meet
+a timing target. The current `leanprof` compatibility matrix lists Lean through
+4.35, while RMC is pinned to Lean 4.37.0, so RMC does not install `leanprof`
+until that version is supported and verified.
+
+For a local profile:
+
+```bash
+/usr/bin/time -v lake build
+lake env lean -Dtrace.profiler=true -Dtrace.profiler.threshold=0 RMC/CertificateGate.lean
+```
+
+See [the profiling decision and interpretation](docs/RMC-04-performance.md).
+
 ## Python certificate and evidence API
 
 ```python
