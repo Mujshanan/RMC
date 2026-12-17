@@ -188,9 +188,16 @@ pub fn verify_payload(input: &str, artifacts: &ArtifactBytes<'_>) -> Result<Veri
 
 #[cfg(test)]
 mod tests {
-    use super::verify_payload;
+    use super::{verify_payload, ArtifactBytes};
     const PASS: &str = include_str!("../../fixtures/certificate/pass.json");
     const BAD_COEFF: &str = include_str!("../../fixtures/certificate/fail_coefficient.json");
+    const ARTIFACTS: ArtifactBytes<'static> = ArtifactBytes {
+        solver: b"solver source v1",
+        contract: b"equation contract v1",
+        config: b"solver config v1",
+        probe_set: b"probe set v1",
+        environment: b"python numpy environment v1",
+    };
 
     #[test]
     fn accepts_shared_passing_fixture() {
