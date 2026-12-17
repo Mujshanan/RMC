@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from math import isfinite
-from typing import Mapping, Sequence
+from collections.abc import Mapping, Sequence
 
 import numpy as np
 
@@ -228,7 +228,10 @@ class CertificateEngine:
     ) -> PDECertificateReport:
         if not expected_coefficients:
             raise CertificateInputError("expected_coefficients must not be empty")
-        if any(not name.strip() or not isfinite(float(value)) for name, value in expected_coefficients.items()):
+        if any(
+            not name.strip() or not isfinite(float(value))
+            for name, value in expected_coefficients.items()
+        ):
             raise CertificateInputError("expected coefficient names and values must be valid")
 
         names = tuple(expected_coefficients)
