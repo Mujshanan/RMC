@@ -102,7 +102,7 @@ inductive HeatVerdict where
   deriving DecidableEq, Repr
 
 def decideHeatCertificate (f : HeatCertificateFacts) : HeatVerdict :=
-  if heatAllGatesPass f then .accept else .abstain
+  if heatAllGatesPass f = true then .accept else .abstain
 
 theorem heat_accept_iff_all_gates (f : HeatCertificateFacts) :
     decideHeatCertificate f = .accept ↔ heatAllGatesPass f = true := by
