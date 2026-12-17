@@ -457,7 +457,8 @@ pub fn verify_heat_payload(input:&str,a:&HeatArtifacts<'_>)->Result<HeatVerifica
  let alpha=num(ph,"alpha","physics")?;let dx=num(ph,"dx","physics")?;let dt=num(ph,"dt","physics")?;
  let rt=num(ph,"residual_tolerance","physics")?;let it=num(ph,"initial_tolerance","physics")?;let bt=num(ph,"boundary_tolerance","physics")?;let gt=num(ph,"grid_tolerance","physics")?;let mr=num(ph,"max_stability_number","physics")?;
  if alpha<=0.||dx<=0.||dt<=0.||[rt,it,bt,gt,mr].iter().any(|x|*x<0.){return Err("invalid numeric contract".into())}
- keys(&p["grid"],&["nx","nt"],"grid")?;let nx=int(&p["grid"],"nx","grid")?;let nt=int(&p["grid"],"nt","grid")?;if nx<2||nt<1{return Err("invalid grid".into())}
+ if alpha!=0.1||rt!=1e-12||it!=1e-10||bt!=1e-12||gt!=1e-12||mr!=0.5{return Err("payload differs from verifier-pinned heat policy".into())}
+ keys(&p["grid"],&["nx","nt"],"grid")?;let nx=int(&p["grid"],"nx","grid")?;let nt=int(&p["grid"],"nt","grid")?;if nx<2||nt<1||(nx.saturating_add(1)).saturating_mul(nt.saturating_add(1))>1_000_000{return Err("invalid or oversized grid".into())}
  let rows=p["solution"].as_array().ok_or("solution not array")?;if rows.len()!=nt+1{return Err("time shape mismatch".into())}
  let mut u=Vec::new();for row in rows{let cells=row.as_array().ok_or("row not array")?;if cells.len()!=nx+1{return Err("space shape mismatch".into())}let mut r=Vec::new();for x in cells{let s=x.as_str().ok_or("solution values must be strings")?;let v=s.parse::<f64>().map_err(|_|"invalid solution value")?;if !v.is_finite(){return Err("nonfinite solution".into())}r.push(v)}u.push(r)}
  if (dx-1.0/nx as f64).abs()>gt{reasons.push("grid_spacing_mismatch".into())}
