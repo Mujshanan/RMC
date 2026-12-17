@@ -1,10 +1,11 @@
 """RMC: Reuse, Memory, Certificate."""
 
-from .memory import RepairMemory, RepairEstimate
-from .planner import CertificateReport, Finding, RepairPlan, RepairPlanner
+from .memory import RepairEstimate, RepairMemory
+from .planner import CertificateReport, Decision, Finding, RepairPlan, RepairPlanner
 
 __all__ = [
     "CertificateReport",
+    "Decision",
     "Finding",
     "RepairEstimate",
     "RepairMemory",
