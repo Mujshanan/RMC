@@ -26,13 +26,13 @@ def fixture(name: str) -> str:
 
 
 def test_shared_passing_fixture_is_accepted() -> None:
-    result = verify_evidence_payload(fixture("pass.json"))
+    result = verify_evidence_payload(fixture("pass.json"), ARTIFACTS)
     assert result.accepted
-    assert result.payload_sha256 == "716786f33d3ba16ea7e9b8e67e8ec5292974381ab9612944d946c97b7e0dc627"
+    assert result.payload_sha256 == "98fdd5648f2cadf979db708dc1df69c948e7bcdb80b968b9b06e2f23737bca24"
 
 
 def test_shared_coefficient_failure_fixture_abstains() -> None:
-    result = verify_evidence_payload(fixture("fail_coefficient.json"))
+    result = verify_evidence_payload(fixture("fail_coefficient.json"), ARTIFACTS)
     assert not result.accepted
     assert "coefficient_mismatch:reaction" in result.reasons
 
@@ -41,7 +41,7 @@ def test_tampered_payload_is_rejected() -> None:
     payload = json.loads(fixture("pass.json"))
     payload["decomposition"]["relative_residual"] = "0.1"
     with pytest.raises(EvidencePayloadError, match="digest mismatch"):
-        verify_evidence_payload(payload)
+        verify_evidence_payload(payload, ARTIFACTS)
 
 
 def test_floating_json_number_is_rejected() -> None:
@@ -69,7 +69,7 @@ def test_builder_binds_exact_artifact_bytes_and_round_trips() -> None:
         ARTIFACTS,
     )
     serialized = serialize_evidence_payload(payload)
-    assert verify_evidence_payload(serialized).accepted
+    assert verify_evidence_payload(serialized, ARTIFACTS).accepted
     assert payload["probe_design"]["probe_count"] == 4
     assert payload["bindings"]["solver_sha256"] != payload["bindings"]["contract_sha256"]
 
