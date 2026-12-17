@@ -190,8 +190,11 @@ def build_evidence_payload(
 
 
 def serialize_evidence_payload(payload: Mapping[str, Any]) -> str:
-    """Serialize a payload after verifying its self-digest."""
-    verify_evidence_payload(payload)
+    """Serialize a payload after verifying its self-digest (not external artifacts)."""
+    top = _expect_keys(payload, _TOP_LEVEL_KEYS, "payload")
+    digest = top["payload_sha256"]
+    if not _hash(digest, "payload_sha256") or digest != _payload_digest(top):
+        raise EvidencePayloadError("payload_sha256 mismatch")
     return _canonical_json(dict(payload))
 
 
@@ -215,14 +218,23 @@ def verify_evidence_payload(
     if digest != actual_digest:
         raise EvidencePayloadError("payload_sha256 mismatch")
 
+    if set(artifact_bytes) != set(_BINDING_NAMES):
+        raise EvidencePayloadError(
+            f"artifact_bytes must contain exactly {list(_BINDING_NAMES)}"
+        )
+
     reasons: list[str] = []
     bindings = _expect_keys(
         top["bindings"],
         {f"{name}_sha256" for name in _BINDING_NAMES},
         "bindings",
     )
-    if not all(_hash(bindings[f"{name}_sha256"], f"{name}_sha256") for name in _BINDING_NAMES):
-        reasons.append("invalid_artifact_binding")
+    for name in _BINDING_NAMES:
+        supplied_hash = bindings[f"{name}_sha256"]
+        if not _hash(supplied_hash, f"{name}_sha256"):
+            reasons.append(f"invalid_binding:{name}")
+        elif sha256_hex(artifact_bytes[name]) != supplied_hash:
+            reasons.append(f"artifact_binding_mismatch:{name}")
 
     design = _expect_keys(
         top["probe_design"],
