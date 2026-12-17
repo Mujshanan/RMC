@@ -200,6 +200,7 @@ def serialize_evidence_payload(payload: Mapping[str, Any]) -> str:
 
 def verify_evidence_payload(
     payload: Mapping[str, Any] | str,
+    artifact_bytes: Mapping[str, bytes],
 ) -> EvidenceVerification:
     """Verify payload schema, digest, bindings, and numerical gates independently."""
     if isinstance(payload, str):
