@@ -14,7 +14,7 @@ def samples_for_coefficients(a: float = 2.0, b: float = -1.0):
         ProbeSample("p1", 1.0, {"diffusion": 1.0, "reaction": 1.0}),
         ProbeSample("p2", 3.0, {"diffusion": 2.0, "reaction": 1.0}),
         ProbeSample("p3", 5.0, {"diffusion": 3.0, "reaction": 1.0}),
-        ProbeSample("p4", 0.0, {"diffusion": 1.0, "reaction": -2.0}),
+        ProbeSample("p4", 4.0, {"diffusion": 1.0, "reaction": -2.0}),
     )
 
 
@@ -96,3 +96,16 @@ def test_duplicate_probe_ids_are_rejected() -> None:
     )
     with pytest.raises(CertificateInputError):
         decompose_terms(samples, ("a",))
+
+def test_ill_conditioned_probe_design_is_rejected() -> None:
+    samples = (
+        ProbeSample("p1", 1.0, {"a": 1.0, "b": 1.0}),
+        ProbeSample("p2", 2.0, {"a": 2.0, "b": 2.0000000001}),
+        ProbeSample("p3", 3.0, {"a": 3.0, "b": 3.0000000002}),
+        ProbeSample("p4", 4.0, {"a": 4.0, "b": 4.0000000003}),
+    )
+    result = decompose_terms(
+        samples, ("a", "b"), max_condition_number=1e6
+    )
+    assert not result.structurally_passed
+    assert "ill_conditioned" in result.reasons
