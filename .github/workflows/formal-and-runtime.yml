@@ -11,6 +11,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: leanprover/lean-action@v1.7.1
+      - name: Capture Lean build and elaboration profile
+        shell: bash
+        run: |
+          mkdir -p performance
+          lean --version | tee performance/lean-version.txt
+          /usr/bin/time -v lake build 2> performance/lake-build-time.txt
+          lake env lean -Dtrace.profiler=true -Dtrace.profiler.threshold=0 RMC/CertificateGate.lean 2> performance/elaboration-profile.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rmc-lean-performance
+          path: performance/
+          if-no-files-found: warn
+          retention-days: 30
 
   rust:
     runs-on: ubuntu-latest
