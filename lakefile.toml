@@ -1,0 +1,6 @@
+name = "rmc"
+version = "0.1.0"
+defaultTargets = ["RMC"]
+
+[[lean_lib]]
+name = "RMC"
