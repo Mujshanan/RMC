@@ -37,6 +37,7 @@ verification so the tests isolate numerical rejection rather than stale hashes.
 | bad_initial | Corrupt initial interior value | Initial condition |
 | bad_boundary | Corrupt a boundary value | Boundary condition |
 | unstable | Increase time step beyond FTCS limit | Stability |
+| grid_spacing | Change `dx` without changing the declared domain | Grid consistency |
 
 ## Cross-language contract
 
