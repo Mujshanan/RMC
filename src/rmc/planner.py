@@ -123,4 +123,6 @@ class RepairPlanner:
                 )
             )
 
-        return RepairPlan(Decision.REPAIR, tuple(items), "all findings have supported repair actions")
+        return RepairPlan(
+            Decision.REPAIR, tuple(items), "all findings have supported repair actions"
+        )
