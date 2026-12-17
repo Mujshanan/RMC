@@ -262,7 +262,7 @@ def verify_evidence_payload(
     max_condition = _number(design["max_condition_number"], "max_condition_number")
     if term_count <= 0 or probe_count < term_count or rank != term_count:
         reasons.append("rank_or_probe_count_failure")
-    if max_condition <= 1 or not isfinite(condition) or condition > max_condition:
+    if max_condition <= 1 or not isfinite(condition) or condition < 1 or condition > max_condition:
         reasons.append("ill_conditioned")
 
     decomp = _expect_keys(
@@ -296,8 +296,14 @@ def verify_evidence_payload(
     expected = decomp["expected_coefficients"]
     if not isinstance(coefficients, dict) or not isinstance(expected, dict):
         raise EvidencePayloadError("coefficient maps must be objects")
-    if not coefficients or set(coefficients) != set(expected):
-        raise EvidencePayloadError("coefficient maps must have identical non-empty keys")
+    if (
+        not coefficients
+        or set(coefficients) != set(expected)
+        or len(coefficients) != term_count
+    ):
+        raise EvidencePayloadError(
+            "coefficient maps must match each other and term_count"
+        )
     for name in sorted(expected):
         observed_value = _number(coefficients[name], f"coefficient {name}")
         expected_value = _number(expected[name], f"expected coefficient {name}")
