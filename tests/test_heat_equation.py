@@ -52,3 +52,18 @@ def test_numeric_physics_wire_value_is_rejected():
  resign(p)
  with pytest.raises(ValueError,match="physics values must be decimal strings"):
   verify_heat_payload(p,ART)
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("alpha", "0.2"),
+        ("residual_tolerance", "1"),
+        ("max_stability_number", "2"),
+    ],
+)
+def test_verifier_rejects_payload_policy_relaxation(field, value):
+    p = build_heat_payload(solve_heat_equation(), ART)
+    p["physics"][field] = value
+    resign(p)
+    with pytest.raises(ValueError, match="verifier-pinned heat policy"):
+        verify_heat_payload(p, ART)
