@@ -94,6 +94,8 @@ RMC-02 provides multi-probe least-squares diagnostics and explicit scalar obliga
 RMC-03 formalizes the gate in Lean and provides a Rust runtime gate.
 RMC-04 adds the hash-bound payload and a Rust verifier that independently checks
 the same payload and artifact bytes.
+RMC-05 adds a finite-grid heat-equation benchmark with independent Rust numerical
+recomputation, a Lean eight-gate contract, and shared adversarial cases.
 
 A hash proves identity, not correctness. The caller must supply the exact
 artifact bytes and trustworthy probe-generation process. The certificate
