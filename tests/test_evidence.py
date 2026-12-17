@@ -40,7 +40,7 @@ def test_shared_coefficient_failure_fixture_abstains() -> None:
 def test_tampered_payload_is_rejected() -> None:
     payload = json.loads(fixture("pass.json"))
     payload["decomposition"]["relative_residual"] = "0.1"
-    with pytest.raises(EvidencePayloadError, match="digest mismatch"):
+    with pytest.raises(EvidencePayloadError, match="payload_sha256 mismatch"):
         verify_evidence_payload(payload, ARTIFACTS)
 
 
