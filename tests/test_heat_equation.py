@@ -1,13 +1,20 @@
+# ruff: noqa: E501, E701, E702
+import hashlib
 import json
 from pathlib import Path
+
 import pytest
-from rmc.heat_equation import build_heat_payload, solve_heat_equation, verify_heat_payload
+
+from rmc.heat_equation import (
+    build_heat_payload,
+    canonical,
+    solve_heat_equation,
+    verify_heat_payload,
+)
 
 FIX=Path(__file__).parents[1]/"fixtures"/"heat"
 ART={"solver":b"rmc heat solver fixture v1","contract":b"u_t = alpha u_xx; x in [0,1]; zero Dirichlet; sin(pi*x) initial","config":b"nx=4;nt=4;alpha=0.1;dx=0.25;dt=0.05","environment":b"python=3.11;rust=stable;benchmark=ftcs-v1"}
 def resign(p):
- import hashlib
- from rmc.heat_equation import canonical
  p["payload_sha256"]=hashlib.sha256(canonical({k:v for k,v in p.items() if k!="payload_sha256"}).encode()).hexdigest()
 def test_reference_solution_passes():
  p=build_heat_payload(solve_heat_equation(),ART)
