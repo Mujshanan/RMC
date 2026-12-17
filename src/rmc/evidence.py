@@ -51,6 +51,7 @@ def sha256_hex(data: bytes) -> str:
 
 def _canonical_json(value: Any) -> str:
     """Canonical JSON subset: sorted keys, compact UTF-8, no floating JSON numbers."""
+
     def check(item: Any) -> None:
         if isinstance(item, float):
             raise EvidencePayloadError("floating-point JSON numbers are forbidden")
