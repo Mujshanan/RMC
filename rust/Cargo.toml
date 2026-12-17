@@ -1,9 +1,13 @@
 [package]
 name = "rmc-certificate-gate"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
-description = "Deterministic runtime gate matching the RMC Lean certificate contract"
+description = "Hash-bound runtime verifier for RMC certificate evidence"
+
+[dependencies]
+serde_json = "1"
+sha2 = "0.10"
 
 [lib]
 path = "src/lib.rs"
