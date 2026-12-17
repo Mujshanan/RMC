@@ -31,7 +31,7 @@ Python creates the payload from its certificate report and exact artifact
 bytes. Rust independently:
 - parses the strict schema;
 - recomputes the payload digest;
-- validates all five artifact digest fields;
+- recomputes all five artifact hashes from caller-supplied exact bytes and compares them to the payload;
 - checks probe count, term count, rank, and conditioning;
 - checks residual thresholds;
 - recomputes coefficient agreement;
