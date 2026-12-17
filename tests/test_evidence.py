@@ -48,7 +48,7 @@ def test_floating_json_number_is_rejected() -> None:
     payload = json.loads(fixture("pass.json"))
     payload["probe_design"]["probe_count"] = 4.0
     with pytest.raises(EvidencePayloadError, match="floating-point"):
-        verify_evidence_payload(payload)
+        verify_evidence_payload(payload, ARTIFACTS)
 
 
 def test_builder_binds_exact_artifact_bytes_and_round_trips() -> None:
