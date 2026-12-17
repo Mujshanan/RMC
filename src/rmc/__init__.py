@@ -9,11 +9,25 @@ from .certificate import (
     ScalarObligation,
     decompose_terms,
 )
+from .evidence import (
+    EvidencePayloadError,
+    EvidenceVerification,
+    build_evidence_payload,
+    serialize_evidence_payload,
+    sha256_hex,
+    verify_evidence_payload,
+)
 from .memory import RepairEstimate, RepairMemory
 from .planner import CertificateReport, Decision, Finding, RepairPlan, RepairPlanner
 
 __all__ = [
     "CertificateEngine",
+    "EvidencePayloadError",
+    "EvidenceVerification",
+    "build_evidence_payload",
+    "serialize_evidence_payload",
+    "sha256_hex",
+    "verify_evidence_payload",
     "CertificateInputError",
     "CertificateReport",
     "Decision",
