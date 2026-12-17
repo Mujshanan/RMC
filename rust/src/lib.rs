@@ -222,6 +222,6 @@ mod tests {
     #[test]
     fn rejects_floating_json_numbers() {
         let changed = PASS.replace("\"probe_count\":4", "\"probe_count\":4.0");
-        assert!(verify_payload(&changed).is_err());
+        assert!(verify_payload(&changed, &ARTIFACTS).is_err());
     }
 }
