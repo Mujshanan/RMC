@@ -1,0 +1,9 @@
+[package]
+name = "rmc-certificate-gate"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Deterministic runtime gate matching the RMC Lean certificate contract"
+
+[lib]
+path = "src/lib.rs"
