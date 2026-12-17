@@ -38,3 +38,17 @@ def test_shared_adversarial_catalogue(case,reason):
  assert not ok and reason in reasons
 def test_solver_rejects_unstable_configuration():
  with pytest.raises(ValueError,match="unstable"): solve_heat_equation(dt=1)
+
+def test_numeric_solution_wire_value_is_rejected():
+ p=build_heat_payload(solve_heat_equation(),ART)
+ p["solution"][0][1]=1
+ resign(p)
+ with pytest.raises(ValueError,match="solution values must be decimal strings"):
+  verify_heat_payload(p,ART)
+
+def test_numeric_physics_wire_value_is_rejected():
+ p=build_heat_payload(solve_heat_equation(),ART)
+ p["physics"]["dt"]=0
+ resign(p)
+ with pytest.raises(ValueError,match="physics values must be decimal strings"):
+  verify_heat_payload(p,ART)
