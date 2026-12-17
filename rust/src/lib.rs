@@ -21,13 +21,13 @@ pub struct Verification {
     pub reasons: Vec<String>,
 }
 
-fn error(message: impl Into<String>) -> String { message.into() }
+fn error(message: impl Into<String>) -> String {\n    message.into()\n}
 
 fn exact_keys(value: &Value, expected: &[&str], name: &str) -> Result<(), String> {
-    let object = value.as_object().ok_or_else(|| error(format!("{name} must be an object")))?;
+    let object = value\n        .as_object()\n        .ok_or_else(|| error(format!("{name} must be an object")))?;
     let actual: BTreeSet<&str> = object.keys().map(String::as_str).collect();
     let expected: BTreeSet<&str> = expected.iter().copied().collect();
-    if actual != expected { return Err(error(format!("{name} has an unexpected key set"))); }
+    if actual != expected {\n        return Err(error(format!("{name} has an unexpected key set")));\n    }
     Ok(())
 }
 
@@ -44,7 +44,7 @@ fn canonical(value: &Value, out: &mut String) -> Result<(), String> {
         Value::Array(items) => {
             out.push('[');
             for (i, item) in items.iter().enumerate() {
-                if i > 0 { out.push(','); }
+                if i > 0 {\n                    out.push(',');\n                }
                 canonical(item, out)?;
             }
             out.push(']');
@@ -66,16 +66,16 @@ fn canonical(value: &Value, out: &mut String) -> Result<(), String> {
 }
 
 fn sha256(bytes: &[u8]) -> String {
-    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+    Sha256::digest(bytes)\n        .iter()\n        .map(|b| format!("{b:02x}"))\n        .collect()
 }
 fn valid_hash(s: &str) -> bool {
-    s.len() == 64 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    s.len() == 64\n        && s.bytes()\n            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 fn string<'a>(v: &'a Value, key: &str, parent: &str) -> Result<&'a str, String> {
-    v.get(key).and_then(Value::as_str).ok_or_else(|| error(format!("{parent}.{key} must be a string")))
+    v.get(key)\n        .and_then(Value::as_str)\n        .ok_or_else(|| error(format!("{parent}.{key} must be a string")))
 }
 fn integer(v: &Value, key: &str, parent: &str) -> Result<u64, String> {
-    v.get(key).and_then(Value::as_u64).ok_or_else(|| error(format!("{parent}.{key} must be a non-negative integer")))
+    v.get(key)\n        .and_then(Value::as_u64)\n        .ok_or_else(|| error(format!("{parent}.{key} must be a non-negative integer")))
 }
 fn number(v: &Value, key: &str, parent: &str) -> Result<f64, String> {
     let raw = string(v, key, parent)?;
@@ -84,28 +84,28 @@ fn number(v: &Value, key: &str, parent: &str) -> Result<f64, String> {
     Ok(parsed)
 }
 fn condition(v: &Value) -> Result<f64, String> {
-    let parsed = string(v, "condition_number", "probe_design")?.parse::<f64>()
+    let parsed = string(v, "condition_number", "probe_design")?\n        .parse::<f64>()
         .map_err(|_| error("condition_number must be decimal text"))?;
-    if parsed.is_nan() || parsed < 0.0 { return Err(error("condition_number is invalid")); }
+    if parsed.is_nan() || parsed < 0.0 {\n        return Err(error("condition_number is invalid"));\n    }
     Ok(parsed)
 }
 
 pub fn verify_payload(input: &str, artifacts: &ArtifactBytes<'_>) -> Result<Verification, String> {
-    let mut payload: Value = serde_json::from_str(input).map_err(|e| error(format!("invalid JSON: {e}")))?;
+    let mut payload: Value =\n        serde_json::from_str(input).map_err(|e| error(format!("invalid JSON: {e}")))?;
     exact_keys(&payload, &["schema_version","bindings","probe_design","decomposition","obligations","complete","payload_sha256"], "payload")?;
     if integer(&payload, "schema_version", "payload")? != 1 { return Err(error("unsupported schema_version")); }
 
     let supplied = string(&payload, "payload_sha256", "payload")?.to_owned();
-    if !valid_hash(&supplied) { return Err(error("payload_sha256 must be lowercase SHA-256 hex")); }
-    payload.as_object_mut().ok_or_else(|| error("payload must be object"))?.remove("payload_sha256");
+    if !valid_hash(&supplied) {\n        return Err(error("payload_sha256 must be lowercase SHA-256 hex"));\n    }
+    payload\n        .as_object_mut()\n        .ok_or_else(|| error("payload must be object"))?\n        .remove("payload_sha256");
     let mut bytes = String::new();
     canonical(&payload, &mut bytes)?;
-    if sha256(bytes.as_bytes()) != supplied { return Err(error("payload_sha256 mismatch")); }
-    payload.as_object_mut().ok_or_else(|| error("payload must be object"))?
+    if sha256(bytes.as_bytes()) != supplied {\n        return Err(error("payload_sha256 mismatch"));\n    }
+    payload\n        .as_object_mut()\n        .ok_or_else(|| error("payload must be object"))?
         .insert("payload_sha256".into(), Value::String(supplied.clone()));
 
     let mut reasons = Vec::new();
-    let bindings = payload.get("bindings").ok_or_else(|| error("missing bindings"))?;
+    let bindings = payload\n        .get("bindings")\n        .ok_or_else(|| error("missing bindings"))?;
     exact_keys(bindings, &["solver_sha256","contract_sha256","config_sha256","probe_set_sha256","environment_sha256"], "bindings")?;
     for (key, bytes) in [
         ("solver_sha256", artifacts.solver),
@@ -122,7 +122,7 @@ pub fn verify_payload(input: &str, artifacts: &ArtifactBytes<'_>) -> Result<Veri
         }
     }
 
-    let design = payload.get("probe_design").ok_or_else(|| error("missing probe_design"))?;
+    let design = payload\n        .get("probe_design")\n        .ok_or_else(|| error("missing probe_design"))?;
     exact_keys(design, &["probe_count","term_count","rank","condition_number","max_condition_number"], "probe_design")?;
     let probe_count = integer(design, "probe_count", "probe_design")?;
     let term_count = integer(design, "term_count", "probe_design")?;
@@ -136,17 +136,17 @@ pub fn verify_payload(input: &str, artifacts: &ArtifactBytes<'_>) -> Result<Veri
         reasons.push("ill_conditioned".into());
     }
 
-    let d = payload.get("decomposition").ok_or_else(|| error("missing decomposition"))?;
+    let d = payload\n        .get("decomposition")\n        .ok_or_else(|| error("missing decomposition"))?;
     exact_keys(d, &["residual_norm","relative_residual","max_relative_residual","coefficient_absolute_tolerance","coefficient_relative_tolerance","coefficients","expected_coefficients"], "decomposition")?;
     let residual = number(d, "residual_norm", "decomposition")?;
     let relative = number(d, "relative_residual", "decomposition")?;
     let max_relative = number(d, "max_relative_residual", "decomposition")?;
     let abs_tol = number(d, "coefficient_absolute_tolerance", "decomposition")?;
     let rel_tol = number(d, "coefficient_relative_tolerance", "decomposition")?;
-    if [residual,relative,max_relative,abs_tol,rel_tol].iter().any(|x| *x < 0.0) {
+    if [residual, relative, max_relative, abs_tol, rel_tol]\n        .iter()\n        .any(|x| *x < 0.0)\n    {
         return Err(error("residuals and tolerances must be non-negative"));
     }
-    if relative > max_relative { reasons.push("residual_out_of_tolerance".into()); }
+    if relative > max_relative {\n        reasons.push("residual_out_of_tolerance".into());\n    }
 
     let coeffs = d.get("coefficients").and_then(Value::as_object).ok_or_else(|| error("coefficients must be object"))?;
     let expected = d.get("expected_coefficients").and_then(Value::as_object).ok_or_else(|| error("expected_coefficients must be object"))?;
@@ -173,20 +173,20 @@ pub fn verify_payload(input: &str, artifacts: &ArtifactBytes<'_>) -> Result<Veri
         exact_keys(item, &["name","category","observed","expected","absolute_tolerance","relative_tolerance"], &format!("obligations[{i}]"))?;
         let name = string(item, "name", "obligation")?;
         let category = string(item, "category", "obligation")?;
-        if name.is_empty() || category.is_empty() { return Err(error("obligation name/category empty")); }
+        if name.is_empty() || category.is_empty() {\n            return Err(error("obligation name/category empty"));\n        }
         let observed = number(item, "observed", "obligation")?;
         let expected = number(item, "expected", "obligation")?;
         let a = number(item, "absolute_tolerance", "obligation")?;
         let r = number(item, "relative_tolerance", "obligation")?;
-        if a < 0.0 || r < 0.0 { return Err(error("obligation tolerances must be non-negative")); }
-        if (observed-expected).abs() > a + r*expected.abs() {
+        if a < 0.0 || r < 0.0 {\n            return Err(error("obligation tolerances must be non-negative"));\n        }
+        if (observed - expected).abs() > a + r * expected.abs() {
             reasons.push(format!("obligation_mismatch:{name}"));
         }
     }
     let complete = payload.get("complete").and_then(Value::as_bool).ok_or_else(|| error("complete must be boolean"))?;
-    if !complete { reasons.push("incomplete_certificate".into()); }
+    if !complete {\n        reasons.push("incomplete_certificate".into());\n    }
 
-    Ok(Verification { accepted: reasons.is_empty(), payload_sha256: supplied, reasons })
+    Ok(Verification {\n        accepted: reasons.is_empty(),\n        payload_sha256: supplied,\n        reasons,\n    })
 }
 
 #[cfg(test)]
@@ -211,7 +211,7 @@ mod tests {
     fn abstains_on_shared_coefficient_failure() {
         let result = verify_payload(BAD_COEFF, &ARTIFACTS).expect("valid fixture");
         assert!(!result.accepted);
-        assert!(result.reasons.iter().any(|r| r.starts_with("coefficient_mismatch:")));
+        assert!(result\n            .reasons\n            .iter()\n            .any(|r| r.starts_with("coefficient_mismatch:")));
     }
     #[test]
     fn rejects_payload_tampering() {
@@ -226,7 +226,7 @@ mod tests {
         };
         let result = verify_payload(PASS, &wrong).expect("valid payload");
         assert!(!result.accepted);
-        assert!(result.reasons.iter().any(|r| r.starts_with("artifact_binding_mismatch:")));
+        assert!(result\n            .reasons\n            .iter()\n            .any(|r| r.starts_with("artifact_binding_mismatch:")));
     }
 
     #[test]
