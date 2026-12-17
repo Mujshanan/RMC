@@ -11,6 +11,8 @@ namespace RMC
 /-- Boolean facts that must all be established by the certificate pipeline. -/
 structure CertificateFacts where
   complete : Bool
+  payloadHashMatches : Bool
+  artifactBindingsMatch : Bool
   rankFull : Bool
   wellConditioned : Bool
   residualWithinTolerance : Bool
@@ -21,6 +23,8 @@ structure CertificateFacts where
 /-- All independent certificate gates must pass. -/
 def allGatesPass (facts : CertificateFacts) : Bool :=
   facts.complete &&
+    facts.payloadHashMatches &&
+    facts.artifactBindingsMatch &&
     facts.rankFull &&
     facts.wellConditioned &&
     facts.residualWithinTolerance &&
@@ -59,6 +63,8 @@ theorem incomplete_abstains (facts : CertificateFacts)
 
 def passingFacts : CertificateFacts where
   complete := true
+  payloadHashMatches := true
+  artifactBindingsMatch := true
   rankFull := true
   wellConditioned := true
   residualWithinTolerance := true
