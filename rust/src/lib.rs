@@ -5,6 +5,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
+#[derive(Clone, Copy, Debug)]
 pub struct ArtifactBytes<'a> {
     pub solver: &'a [u8],
     pub contract: &'a [u8],
