@@ -1,15 +1,13 @@
 """PRA-003 regression tests for canonical evidence and process isolation."""
 from __future__ import annotations
 
-import json
 import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts import pra003_runner
-from scripts import pra_verify_evidence
+from scripts import pra003_runner, pra_verify_evidence
 
 
 class EvidenceTests(unittest.TestCase):
