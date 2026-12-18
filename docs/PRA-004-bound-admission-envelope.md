@@ -1,6 +1,6 @@
 # PRA-004 — Bound Proof-Admission Envelope
 
-Status: P1a schema correction committed; P1b explicit-run coordinator implemented; CI and end-to-end validation pending. P1c–P4 not implemented.
+Status: P1a schema validation, P1b explicit-run provenance coordination, and P1c exact-byte Comparator binding implemented for the current pilot. CI/end-to-end validation pending; P2–P4 remain open.
 
 Date: 2026-12-18
 
