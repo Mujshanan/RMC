@@ -1,0 +1,122 @@
+name: pra-admission
+
+on:
+  push:
+    branches: ["feat/rmc-pra-003-isolation-provenance"]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  admission:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: \${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Locate successful source runs for the exact commit
+        id: locate
+        env:
+          GH_TOKEN: \${{ github.token }}
+          HEAD_SHA: \${{ github.sha }}
+          HEAD_BRANCH: \${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          find_run() {
+            gh run list --repo "$GITHUB_REPOSITORY" --workflow "$1" \
+              --commit "$HEAD_SHA" --json databaseId,headSha,headBranch,event,status,conclusion --limit 20 |
+              jq -c --arg sha "$HEAD_SHA" --arg branch "$HEAD_BRANCH" \
+                '[.[] | select(.headSha == $sha and .headBranch == $branch and .event == "push")] | sort_by(.databaseId) | last // empty'
+          }
+          for attempt in $(seq 1 120); do
+            comparator="$(find_run pra-comparator.yml)"
+            pra="$(find_run pra-isolated-provenance.yml)"
+            if [ -n "$comparator" ] && [ -n "$pra" ]; then
+              cs="$(jq -r '.status' <<<"$comparator")"
+              ps="$(jq -r '.status' <<<"$pra")"
+              if [ "$cs" = completed ] && [ "$ps" = completed ]; then
+                cr="$(jq -r '.conclusion' <<<"$comparator")"
+                pr="$(jq -r '.conclusion' <<<"$pra")"
+                if [ "$cr" != success ] || [ "$pr" != success ]; then
+                  echo "Source workflow failure: comparator=$cr PRA=$pr"; exit 1
+                fi
+                echo "comparator_run=$(jq -r '.databaseId' <<<"$comparator")" >> "$GITHUB_OUTPUT"
+                echo "pra_run=$(jq -r '.databaseId' <<<"$pra")" >> "$GITHUB_OUTPUT"
+                echo "ready=true" >> "$GITHUB_OUTPUT"; exit 0
+              fi
+            fi
+            echo "Waiting for both source workflows on $HEAD_SHA (attempt $attempt/120)."
+            sleep 10
+          done
+          echo "Timed out waiting for source workflows on $HEAD_SHA."; exit 1
+      - name: Download exact source artifacts
+        if: steps.locate.outputs.ready == 'true'
+        env:
+          GH_TOKEN: \${{ github.token }}
+          COMPARATOR_RUN: \${{ steps.locate.outputs.comparator_run }}
+          PRA_RUN: \${{ steps.locate.outputs.pra_run }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/comparator artifacts/pra
+          gh run download "$COMPARATOR_RUN" --repo "$GITHUB_REPOSITORY" \
+            --name pra-comparator-reports --dir artifacts/comparator
+          gh run download "$PRA_RUN" --repo "$GITHUB_REPOSITORY" \
+            --name pra-003-evidence-diagnostic --dir artifacts/pra
+          test -s artifacts/comparator/pra-comparator-reports.tar.gz
+          test -s artifacts/pra/pra-003-evidence.json
+      - name: Verify attestations against exact workflow, ref and commit
+        if: steps.locate.outputs.ready == 'true'
+        env:
+          GH_TOKEN: \${{ github.token }}
+          HEAD_SHA: \${{ github.sha }}
+          HEAD_BRANCH: \${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          source_ref="refs/heads/$HEAD_BRANCH"
+          gh attestation verify artifacts/comparator/pra-comparator-reports.tar.gz \
+            --repo "$GITHUB_REPOSITORY" \
+            --cert-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/pra-comparator.yml@$source_ref" \
+            --source-ref "$source_ref" --source-digest "$HEAD_SHA" \
+            --cert-oidc-issuer https://token.actions.githubusercontent.com \
+            --predicate-type https://slsa.dev/provenance/v1 --format json
+          gh attestation verify artifacts/pra/pra-003-evidence.json \
+            --repo "$GITHUB_REPOSITORY" \
+            --cert-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/pra-isolated-provenance.yml@$source_ref" \
+            --source-ref "$source_ref" --source-digest "$HEAD_SHA" \
+            --cert-oidc-issuer https://token.actions.githubusercontent.com \
+            --predicate-type https://slsa.dev/provenance/v1 --format json
+      - name: Run Claim Court admission verifier
+        if: steps.locate.outputs.ready == 'true'
+        env:
+          GH_TOKEN: \${{ github.token }}
+          HEAD_SHA: \${{ github.sha }}
+          HEAD_BRANCH: \${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          python -m py_compile scripts/claim_court_verifier.py scripts/verify_comparator_reports.py
+          python -m unittest scripts.test_claim_court_verifier -v
+          python -m scripts.claim_court_verifier \
+            --pra-evidence artifacts/pra/pra-003-evidence.json \
+            --comparator-bundle artifacts/comparator/pra-comparator-reports.tar.gz \
+            --repo-root . --repository "$GITHUB_REPOSITORY" --commit "$HEAD_SHA" \
+            --source-ref "refs/heads/$HEAD_BRANCH" \
+            --pra-signer-workflow .github/workflows/pra-isolated-provenance.yml \
+            --comparator-signer-workflow .github/workflows/pra-comparator.yml \
+            --output artifacts/claim-court-decision.json
+      - name: Upload Claim Court decision record
+        if: always() && steps.locate.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: claim-court-admission
+          path: artifacts/claim-court-decision.json
+          if-no-files-found: warn
+          retention-days: 90

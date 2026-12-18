@@ -1,6 +1,6 @@
 # PRA-004 — Bound Proof-Admission Envelope
 
-Status: P1a schema correction committed; validation runs pending. P1b–P4 not implemented.
+Status: P1a schema correction committed; initial P1b coordinator added; end-to-end validation pending. P1c–P4 not implemented.
 
 Date: 2026-12-18
 
@@ -193,8 +193,7 @@ This protocol does not:
 ## 10. Implementation gates
 
 - P1a: define and validate the canonical envelope schema. Initial validator `scripts/pra004_envelope.py` and adversarial unit tests `scripts/test_pra004_envelope.py` now enforce exact schema keys, duplicate-key rejection, canonical envelope digest, pinned verifier-supplied identity fields, and exact supplied-byte SHA-256/size bindings for six artifact roles. The three Comparator input roles are explicitly bundles, not single-file placeholders; P1a still does not inspect bundle membership. This is a structural gate only; it does not verify attestations, Comparator semantics, or replay.
-- P1b: add a workflow that collects the two existing artifacts and verifies
-  their exact subject digests and pinned provenance identities.
+- P1b: initial coordinator added at .github/workflows/pra-admission.yml. It waits for both source workflows on the same branch commit, retrieves the named artifacts, verifies exact subject digests and pins certificate identity, source ref, source commit, OIDC issuer, and SLSA predicate. End-to-end CI validation remains pending. This does not establish P1c claim binding or P2 replay.
 - P1c: define and validate deterministic bundle membership manifests for the
   challenge, all solution variants, and all Comparator configurations; bind
   each member path and digest, and reject missing, extra, or duplicate members.
