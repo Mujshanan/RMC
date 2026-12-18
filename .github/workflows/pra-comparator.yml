@@ -12,6 +12,10 @@ permissions:
 jobs:
   comparator:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v4
       - uses: leanprover/lean-action@v1.7.1
@@ -45,6 +49,16 @@ jobs:
           run_case comparator-mismatch.json 1 artifacts/comparator-mismatch.json
       - name: Validate Comparator judgments and sandbox reports
         run: python scripts/verify_comparator_reports.py
+      - name: Bundle Comparator reports for provenance
+        run: tar -czf artifacts/pra-comparator-reports.tar.gz artifacts/comparator-*.json
+      - name: Attest Comparator report bundle
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: artifacts/pra-comparator-reports.tar.gz
+      - name: Verify Comparator report bundle attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh attestation verify artifacts/pra-comparator-reports.tar.gz --repo "$GITHUB_REPOSITORY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
