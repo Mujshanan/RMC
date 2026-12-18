@@ -43,7 +43,8 @@ def identity(cmd: list[str]) -> dict[str, object]:
     version = subprocess.run([*cmd, "--version"], capture_output=True,
                              text=True, timeout=20, check=False)
     version_text = (version.stdout + version.stderr).strip()
-    if version.returncode or pinned.rsplit(":", 1)[-1] not in version_text:
+    expected_version = pinned.rsplit(":", 1)[-1].lstrip("v")
+    if version.returncode or expected_version not in version_text:
         raise RuntimeError(f"Lean toolchain mismatch: pinned={pinned}, observed={version_text}")
     binary = shutil.which("lean")
     binary_path = Path(binary).resolve() if binary else None
