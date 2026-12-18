@@ -123,7 +123,9 @@ def check_claim_binding(root,docs,bundle,repository,commit):
     binding=docs.get("_binding") if isinstance(docs,dict) else None
     if not isinstance(binding,dict): return Check.INCOMPLETE
     reports=docs.get("_reports",{})
-    cfg=reports.get("positive",{}).get("report",{}).get("config",{})
+    configs={"positive":"comparator.json","axiom":"comparator-axiom.json","mismatch":"comparator-mismatch.json"}
+    case_configs={case:reports.get(case,{}).get("report",{}).get("config",{}) for case in CASES}
+    positive_cfg=case_configs["positive"]
     def safe_module_hash(module):
         if not isinstance(module,str) or not module or any(p in {"",".",".."} for p in module.split(".")): return None
         path=root.joinpath(*module.split(".")).with_suffix(".lean")
@@ -134,23 +136,34 @@ def check_claim_binding(root,docs,bundle,repository,commit):
     def file_hash(path):
         try: return hashlib.sha256(path.read_bytes()).hexdigest()
         except OSError: return None
-    report_hashes={}
-    report_hashes=docs.get("_report_hashes",{})
+    solution_modules={case:case_configs[case].get("solution_module") for case in CASES}
+    solution_hashes={case:safe_module_hash(module) for case,module in solution_modules.items()}
+    config_hashes={case:file_hash(root/filename) for case,filename in configs.items()}
+    config_consistency=True
+    for case,filename in configs.items():
+        try: source_config=parse_json_no_duplicates((root/filename).read_bytes())
+        except (OSError,ValueError,json.JSONDecodeError): config_consistency=False; continue
+        report_config=case_configs[case]
+        for key in ("challenge_module","solution_module","theorem_names","permitted_axioms"):
+            if source_config.get(key)!=report_config.get(key): config_consistency=False
+    invocations={case:["lake","comparator",f"--config={filename}","--paranoid","--json"] for case,filename in configs.items()}
     expected={
         "schema":"claim-court-comparator-binding/v1",
         "repository":repository,
         "commit":commit,
-        "challenge_module":cfg.get("challenge_module"),
-        "challenge_sha256":safe_module_hash(cfg.get("challenge_module")),
-        "solution_module":cfg.get("solution_module"),
-        "solution_sha256":safe_module_hash(cfg.get("solution_module")),
-        "comparator_config_sha256":file_hash(root/"comparator.json"),
+        "challenge_module":positive_cfg.get("challenge_module"),
+        "challenge_sha256":safe_module_hash(positive_cfg.get("challenge_module")),
+        "solution_modules":solution_modules,
+        "solution_sha256":solution_hashes,
+        "comparator_config_sha256":config_hashes,
         "lake_manifest_sha256":file_hash(root/"lake-manifest.json"),
         "lean_toolchain_sha256":file_hash(root/"lean-toolchain"),
-        "invocation":["lake","comparator","--config=comparator.json","--paranoid","--json"],
-        "report_sha256":report_hashes,
+        "invocation":invocations,
+        "report_sha256":docs.get("_report_hashes",{}),
     }
-    if any(v is None for v in expected.values()): return Check.INCOMPLETE
+    if (not config_consistency or any(v is None for v in expected.values())
+            or any(v is None for v in solution_hashes.values())
+            or any(v is None for v in config_hashes.values())): return Check.INCOMPLETE
     return Check.VALID if binding==expected else Check.INVALID
 
 def verify_attestation(path,repo,workflow,source_ref,commit):
