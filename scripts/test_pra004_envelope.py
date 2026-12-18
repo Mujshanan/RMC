@@ -19,7 +19,7 @@ class EnvelopeTests(unittest.TestCase):
             "schema": pra.SCHEMA,
             "envelope_version": 1,
             "identity": dict(self.identity),
-            "challenge_bundle": {
+            "challenge": {
                 "id": "pra-fixture-catalogue",
                 "version": "1",
                 "theorem_names": ["pra_target", "pra_refute"],
