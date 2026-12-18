@@ -96,7 +96,8 @@ class ClaimCourtTests(unittest.TestCase):
             for k,v in d.items(): (root/"artifacts"/f"comparator-{k}.json").write_text(json.dumps(v))
             binding=create_binding(root,"Mujshanan/RMC","a"*40)
             from scripts.claim_court_verifier import check_claim_binding
-            loaded={"_binding":binding,"_reports":d}
+            import hashlib
+            loaded={"_binding":binding,"_reports":d,"_report_hashes":{k:hashlib.sha256((root/"artifacts"/f"comparator-{k}.json").read_bytes()).hexdigest() for k in d}}
             (root/"PRAComparator/Challenge.lean").write_text("theorem pra_target : False := by sorry")
             self.assertIs(check_claim_binding(root,loaded,Path("bundle"),"Mujshanan/RMC","a"*40),Check.INVALID)
 
