@@ -22,9 +22,9 @@
 ## Current evidence
 
 - RMC-04 Lean profiling, Rust formatting/tests, and artifact capture passed on the profiling branch.
-- RMC-05 Python tests and Ruff passed on the golden-payload implementation commit.
-- RMC-05 Lean build and profiler capture passed on that commit.
-- Rust formatting passed; Rust tests were still running at the last status check.
+- RMC-05 Python: 28 tests and Ruff passed on PR head `5097d522`.
+- RMC-05 Lean 4.37.0 build and profiler capture passed on PR head `5097d522`.
+- Rust formatting passed; all 16 Rust tests passed on PR head `5097d522`.
 - The latest branch head includes the preliminary audit report; it does not change executable code beyond the CI-tested implementation commit.
 
 ## Blocking items
