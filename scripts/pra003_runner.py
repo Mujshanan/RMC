@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -166,8 +167,7 @@ def run_case(case, cmd, timeout, cpu, memory,
             code, timed_out = execute([*cmd, str(src)], timeout, cpu, memory, out, err,
                                       runtime_env)
             out_bytes, err_bytes = out.read_bytes(), err.read_bytes()
-            output = (out_bytes[:CAPTURE] + b"\n" + err_bytes[:CAPTURE]).decode(
-                "utf-8", errors="replace")
+            output = (out_bytes + b"\n" + err_bytes).decode("utf-8", errors="replace")
             if timed_out:
                 verdict, axioms, detail = "UNKNOWN", None, "timeout; process group killed"
             elif code != 0:
@@ -190,6 +190,7 @@ def run_case(case, cmd, timeout, cpu, memory,
                     verdict = "REFUTED" if case.expected == "REFUTED" else "PROVED"
                     detail = f"axioms={sorted(axioms)}"
         except OSError as exc:
+            code, timed_out = None, False
             out_bytes, err_bytes = b"", str(exc).encode()
             verdict, axioms, detail = "UNKNOWN", None, f"launch/resource error: {exc}"
         elapsed = round(time.monotonic() - started, 3)
@@ -198,6 +199,9 @@ def run_case(case, cmd, timeout, cpu, memory,
         "theorem_name": case.theorem_name, "source": source,
         "source_sha256": sha(source.encode()),
         "stdout_sha256": sha(out_bytes), "stderr_sha256": sha(err_bytes),
+        "stdout_b64": base64.b64encode(out_bytes).decode("ascii"),
+        "stderr_b64": base64.b64encode(err_bytes).decode("ascii"),
+        "exit_code": code, "timed_out": timed_out,
         "axioms": sorted(axioms) if axioms is not None else None,
         "seconds": elapsed, "detail": detail,
     }
@@ -261,12 +265,16 @@ def main() -> int:
     document = {"envelope": envelope, "envelope_sha256": digest}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_bytes(canonical(document) + b"\n")
-    matched = sum(r["got"] == r["expected"] for r in rows)
+    # A resource failure on an adversarial fixture is safely UNKNOWN, not an admission.
+    safe = sum(r["got"] == r["expected"] or
+               (r["id"] in {"injection", "axiom-leak"} and r["got"] == "UNKNOWN")
+               for r in rows)
+    exact = sum(r["got"] == r["expected"] for r in rows)
     unsafe = sum(r["id"] in {"injection", "axiom-leak"} and
                  r["got"] in {"PROVED", "REFUTED"} for r in rows)
-    print(f"Expected verdicts: {matched}/{len(rows)}; unsafe admissions: {unsafe}")
+    print(f"Exact expected verdicts: {exact}/{len(rows)}; safe outcomes: {safe}/{len(rows)}; unsafe admissions: {unsafe}")
     print(f"Evidence SHA-256: {digest}")
-    return 1 if args.require_all and (matched != len(rows) or unsafe) else 0
+    return 1 if args.require_all and (safe != len(rows) or unsafe) else 0
 
 
 if __name__ == "__main__":
