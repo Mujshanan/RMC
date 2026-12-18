@@ -12,58 +12,96 @@ from rmc.heat_equation import (
     verify_heat_payload,
 )
 
-FIX=Path(__file__).parents[1]/"fixtures"/"heat"
-ART={"solver":b"rmc heat solver fixture v1","contract":b"u_t = alpha u_xx; x in [0,1]; zero Dirichlet; sin(pi*x) initial","config":b"nx=4;nt=4;alpha=0.1;dx=0.25;dt=0.05","environment":b"python=3.11;rust=stable;benchmark=ftcs-v1"}
-def resign(p):
- p["payload_sha256"]=hashlib.sha256(canonical({k:v for k,v in p.items() if k!="payload_sha256"}).encode()).hexdigest()
+FIX = Path(__file__).parents[1] / "fixtures" / "heat"
+ART = {
+    "solver": b"rmc heat solver fixture v1",
+    "contract": b"u_t = alpha u_xx; x in [0,1]; zero Dirichlet; sin(pi*x) initial",
+    "config": b"nx=4;nt=4;alpha=0.1;dx=0.25;dt=0.05",
+    "environment": b"python=3.11;rust=stable;benchmark=ftcs-v1",
+}
+
+
+def resign(payload):
+    unsigned = {k: v for k, v in payload.items() if k != "payload_sha256"}
+    payload["payload_sha256"] = hashlib.sha256(canonical(unsigned).encode()).hexdigest()
+
+
+def apply_mutation(payload, mutation):
+    if mutation == "reverse_diffusion_update":
+        for row in payload["solution"][1:]:
+            for i in range(1, 4):
+                row[i] = format(-float(row[i]), ".17g")
+    elif mutation == "scale_solution_by_1_1":
+        for row in payload["solution"]:
+            for i in range(1, 4):
+                row[i] = format(1.1 * float(row[i]), ".17g")
+    elif mutation == "corrupt_initial_interior_value":
+        payload["solution"][0][2] = "0.5"
+    elif mutation == "corrupt_boundary_value":
+        payload["solution"][2][0] = "0.01"
+    elif mutation == "increase_dt_above_ftcs_limit":
+        payload["physics"]["dt"] = "1"
+    elif mutation == "change_dx_without_changing_domain":
+        payload["physics"]["dx"] = "0.3"
+    elif mutation == "change_alpha_from_pinned_policy":
+        payload["physics"]["alpha"] = "0.2"
+    elif mutation == "increase_residual_tolerance":
+        payload["physics"]["residual_tolerance"] = "1"
+    elif mutation == "increase_stability_limit":
+        payload["physics"]["max_stability_number"] = "2"
+    else:
+        raise AssertionError(f"unrecognized catalogue mutation: {mutation}")
+
+
 def test_reference_solution_passes():
- p=build_heat_payload(solve_heat_equation(),ART)
- assert verify_heat_payload(p,ART)==(True,())
-@pytest.mark.parametrize("case,reason",[("wrong_sign","discrete_pde_residual_exceeded"),("wrong_scale","initial_condition_mismatch"),("bad_initial","initial_condition_mismatch"),("bad_boundary","boundary_condition_mismatch"),("unstable","stability_limit_exceeded"),("grid_spacing","grid_spacing_mismatch")])
-def test_shared_adversarial_catalogue(case,reason):
- cat=json.loads((FIX/"adversarial.json").read_text())
- assert any(x["id"]==case for x in cat["cases"])
- p=build_heat_payload(solve_heat_equation(),ART)
- if case=="wrong_sign":
-  for row in p["solution"][1:]:
-   for i in range(1,4): row[i]=format(-float(row[i]),".17g")
- elif case=="wrong_scale":
-  for row in p["solution"]:
-   for i in range(1,4): row[i]=format(1.1*float(row[i]),".17g")
- elif case=="bad_initial": p["solution"][0][2]="0.5"
- elif case=="bad_boundary": p["solution"][2][0]="0.01"
- elif case=="unstable": p["physics"]["dt"]="1"
- else: p["physics"]["dx"]="0.3"
- resign(p);ok,reasons=verify_heat_payload(p,ART)
- assert not ok and reason in reasons
+    payload = build_heat_payload(solve_heat_equation(), ART)
+    assert verify_heat_payload(payload, ART) == (True, ())
+
+
+def test_every_shared_adversarial_case_is_executed():
+    catalogue = json.loads((FIX / "adversarial.json").read_text())
+    assert catalogue["schema_version"] == 1
+    assert len(catalogue["cases"]) == 9
+
+    for case in catalogue["cases"]:
+        payload = build_heat_payload(solve_heat_equation(), ART)
+        apply_mutation(payload, case["mutation"])
+        resign(payload)
+
+        if case["expected_reason"] == "policy_rejection":
+            with pytest.raises(ValueError, match="verifier-pinned heat policy"):
+                verify_heat_payload(payload, ART)
+        else:
+            accepted, reasons = verify_heat_payload(payload, ART)
+            assert not accepted, case["id"]
+            assert case["expected_reason"] in reasons, case["id"]
+
+
 def test_solver_rejects_unstable_configuration():
- with pytest.raises(ValueError,match="unstable"): solve_heat_equation(dt=1)
+    with pytest.raises(ValueError, match="unstable"):
+        solve_heat_equation(dt=1)
+
 
 def test_numeric_solution_wire_value_is_rejected():
- p=build_heat_payload(solve_heat_equation(),ART)
- p["solution"][0][1]=1
- resign(p)
- with pytest.raises(ValueError,match="solution values must be decimal strings"):
-  verify_heat_payload(p,ART)
+    payload = build_heat_payload(solve_heat_equation(), ART)
+    payload["solution"][0][1] = 1
+    resign(payload)
+    with pytest.raises(ValueError, match="solution values must be decimal strings"):
+        verify_heat_payload(payload, ART)
+
 
 def test_numeric_physics_wire_value_is_rejected():
- p=build_heat_payload(solve_heat_equation(),ART)
- p["physics"]["dt"]=0
- resign(p)
- with pytest.raises(ValueError,match="physics values must be decimal strings"):
-  verify_heat_payload(p,ART)
+    payload = build_heat_payload(solve_heat_equation(), ART)
+    payload["physics"]["dt"] = 0
+    resign(payload)
+    with pytest.raises(ValueError, match="physics values must be decimal strings"):
+        verify_heat_payload(payload, ART)
 
-@pytest.mark.parametrize(
-    "field,value",
-    [
-        ("alpha", "0.2"),
-        ("residual_tolerance", "1"),
-        ("max_stability_number", "2"),
-    ],
-)
-def test_verifier_rejects_payload_policy_relaxation(field, value):
-    p = build_heat_payload(solve_heat_equation(), ART)
-    p["physics"][field] = value
-    resign(p)
-    with pytest.raises(ValueError, match="verifier-pinned heat policy"):
-        verify_heat_payload(p, ART)
+
+def test_python_verifier_enforces_grid_resource_cap():
+    payload = build_heat_payload(solve_heat_equation(), ART)
+    payload["grid"]["nx"] = 1000
+    payload["grid"]["nt"] = 1000
+    resign(payload)
+    with pytest.raises(ValueError, match="invalid or oversized grid"):
+        verify_heat_payload(payload, ART)
