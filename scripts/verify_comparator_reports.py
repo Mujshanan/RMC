@@ -7,8 +7,8 @@ from pathlib import Path
 
 CASES = {
     "positive": ("accepted", None),
-    "axiom": ("rejected", "check_axioms"),
-    "mismatch": ("rejected", "compare_statements"),
+    "axiom": ("failure", "check_axioms"),
+    "mismatch": ("failure", "compare_statements"),
 }
 
 
