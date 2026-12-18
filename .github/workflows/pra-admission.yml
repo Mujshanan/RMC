@@ -2,8 +2,15 @@ name: pra-admission
 
 on:
   workflow_dispatch:
-  push:
-    branches: ["feat/rmc-pra-003-isolation-provenance"]
+    inputs:
+      pra_run_id:
+        description: Exact successful PRA-003 workflow run ID
+        required: true
+        type: string
+      comparator_run_id:
+        description: Exact successful Comparator workflow run ID
+        required: true
+        type: string
 
 permissions:
   actions: read
@@ -24,64 +31,55 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Locate successful source runs for the exact commit
-        id: locate
+      - name: Validate explicit source run IDs and exact run metadata
         env:
           GH_TOKEN: ${{ github.token }}
+          PRA_RUN_ID: ${{ inputs.pra_run_id }}
+          COMPARATOR_RUN_ID: ${{ inputs.comparator_run_id }}
           HEAD_SHA: ${{ github.sha }}
           HEAD_BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          find_run() {
-            gh run list --repo "$GITHUB_REPOSITORY" --workflow "$1" \
-              --commit "$HEAD_SHA" --json databaseId,headSha,headBranch,event,status,conclusion --limit 20 |
-              jq -c --arg sha "$HEAD_SHA" --arg branch "$HEAD_BRANCH" \
-                '[.[] | select(.headSha == $sha and .headBranch == $branch and (.event == "push" or .event == "workflow_dispatch"))] | sort_by(.databaseId) | last // empty'
-          }
-          for attempt in $(seq 1 120); do
-            comparator="$(find_run pra-comparator.yml)"
-            pra="$(find_run pra-isolated-provenance.yml)"
-            if [ -n "$comparator" ] && [ -n "$pra" ]; then
-              cs="$(jq -r '.status' <<<"$comparator")"
-              ps="$(jq -r '.status' <<<"$pra")"
-              if [ "$cs" = completed ] && [ "$ps" = completed ]; then
-                cr="$(jq -r '.conclusion' <<<"$comparator")"
-                pr="$(jq -r '.conclusion' <<<"$pra")"
-                if [ "$cr" != success ] || [ "$pr" != success ]; then
-                  echo "Source workflow failure: comparator=$cr PRA=$pr"; exit 1
-                fi
-                echo "comparator_run=$(jq -r '.databaseId' <<<"$comparator")" >> "$GITHUB_OUTPUT"
-                echo "pra_run=$(jq -r '.databaseId' <<<"$pra")" >> "$GITHUB_OUTPUT"
-                echo "ready=true" >> "$GITHUB_OUTPUT"; exit 0
-              fi
-            fi
-            echo "Waiting for both source workflows on $HEAD_SHA (attempt $attempt/120)."
-            sleep 10
-          done
-          echo "Timed out waiting for source workflows on $HEAD_SHA."; exit 1
-      - name: Download exact source artifacts
-        if: steps.locate.outputs.ready == 'true'
+          [[ "$PRA_RUN_ID" =~ ^[0-9]+$ ]] || { echo "Invalid PRA run ID"; exit 1; }
+          [[ "$COMPARATOR_RUN_ID" =~ ^[0-9]+$ ]] || { echo "Invalid Comparator run ID"; exit 1; }
+          mkdir -p artifacts/source-runs
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PRA_RUN_ID" > artifacts/source-runs/pra.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$COMPARATOR_RUN_ID" > artifacts/source-runs/comparator.json
+          python -m py_compile scripts/pra004_run_policy.py
+          python -m unittest scripts.test_pra004_run_policy -v
+          python -m scripts.pra004_run_policy \
+            --pra-run artifacts/source-runs/pra.json \
+            --comparator-run artifacts/source-runs/comparator.json \
+            --pra-run-id "$PRA_RUN_ID" --comparator-run-id "$COMPARATOR_RUN_ID" \
+            --repository "$GITHUB_REPOSITORY" --commit "$HEAD_SHA" --branch "$HEAD_BRANCH"
+      - name: Download artifacts from the exact validated runs
         env:
           GH_TOKEN: ${{ github.token }}
-          COMPARATOR_RUN: ${{ steps.locate.outputs.comparator_run }}
-          PRA_RUN: ${{ steps.locate.outputs.pra_run }}
+          COMPARATOR_RUN_ID: ${{ inputs.comparator_run_id }}
+          PRA_RUN_ID: ${{ inputs.pra_run_id }}
         run: |
           set -euo pipefail
           mkdir -p artifacts/comparator artifacts/pra
-          gh run download "$COMPARATOR_RUN" --repo "$GITHUB_REPOSITORY" \
+          gh run download "$COMPARATOR_RUN_ID" --repo "$GITHUB_REPOSITORY" \
             --name pra-comparator-reports --dir artifacts/comparator
-          gh run download "$PRA_RUN" --repo "$GITHUB_REPOSITORY" \
+          gh run download "$PRA_RUN_ID" --repo "$GITHUB_REPOSITORY" \
             --name pra-003-evidence-diagnostic --dir artifacts/pra
           test -s artifacts/comparator/pra-comparator-reports.tar.gz
           test -s artifacts/pra/pra-003-evidence.json
-      - name: Verify attestations against exact workflow, ref and commit
-        if: steps.locate.outputs.ready == 'true'
+      - name: Require patched GitHub CLI and verify attestations
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.sha }}
           HEAD_BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          gh_version="$(gh --version | head -n1 | sed -E 's/^gh version ([0-9.]+).*/\\1/')"
+          python - "$gh_version" <<'PY'
+          import sys
+          parts = tuple(int(x) for x in sys.argv[1].split("."))
+          if parts < (2, 102, 0):
+              raise SystemExit(f"gh >= 2.102.0 required for exact signer identity policy; found {sys.argv[1]}")
+          PY
           source_ref="refs/heads/$HEAD_BRANCH"
           gh attestation verify artifacts/comparator/pra-comparator-reports.tar.gz \
             --repo "$GITHUB_REPOSITORY" \
@@ -96,7 +94,6 @@ jobs:
             --cert-oidc-issuer https://token.actions.githubusercontent.com \
             --predicate-type https://slsa.dev/provenance/v1 --format json
       - name: Run Claim Court admission verifier
-        if: steps.locate.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.sha }}
@@ -114,7 +111,7 @@ jobs:
             --comparator-signer-workflow .github/workflows/pra-comparator.yml \
             --output artifacts/claim-court-decision.json
       - name: Upload Claim Court decision record
-        if: always() && steps.locate.outputs.ready == 'true'
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: claim-court-admission
