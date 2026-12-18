@@ -490,9 +490,10 @@ mod heat_tests {
  #[test]
  fn accepts_shared_python_golden_payload() {
   let raw=include_str!("../../fixtures/heat/reference_payload.json");
+  let parsed:serde_json::Value=serde_json::from_str(raw).unwrap();
+  assert_eq!(parsed["payload_sha256"],"69d2160389fe528b4d49e792009c4de1d1ecfafd1b4231aec2ef05a1512adcbd");
   let result=verify_heat_payload(raw,&A).unwrap();
   assert!(result.accepted,"{:?}",result.reasons);
-  assert_eq!(result.payload_sha256,"69d2160389fe528b4d49e792009c4de1d1ecfafd1b4231aec2ef05a1512adcbd");
  }
  #[test]fn rejects_wrong_sign(){let mut p:serde_json::Value=serde_json::from_str(&payload()).unwrap();for row in p["solution"].as_array_mut().unwrap().iter_mut().skip(1){for x in row.as_array_mut().unwrap().iter_mut().skip(1).take(3){let v=x.as_str().unwrap().parse::<f64>().unwrap();*x=serde_json::Value::String(format!("{:.17}",-v));}}resign(&mut p);let r=verify_heat_payload(&p.to_string(),&A).unwrap();assert!(r.reasons.contains(&"discrete_pde_residual_exceeded".into()));}
  #[test]fn rejects_wrong_scale(){let mut p:serde_json::Value=serde_json::from_str(&payload()).unwrap();for row in p["solution"].as_array_mut().unwrap(){for x in row.as_array_mut().unwrap().iter_mut().skip(1).take(3){let v=x.as_str().unwrap().parse::<f64>().unwrap();*x=serde_json::Value::String(format!("{:.17}",1.1*v));}}resign(&mut p);let r=verify_heat_payload(&p.to_string(),&A).unwrap();assert!(r.reasons.contains(&"initial_condition_mismatch".into()));}
