@@ -15,7 +15,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from scripts.pra_probe import CASES, ALLOWED_AXIOMS, reported_axioms, source_for
+from scripts.pra_probe import ALLOWED_AXIOMS, CASES, reported_axioms, source_for
 
 MAX_OUTPUT = 8 * 1024 * 1024
 CAPTURE = 1024 * 1024
@@ -115,7 +115,8 @@ def run_case(case, cmd, timeout, cpu, memory) -> dict[str, object]:
                 if axioms is None:
                     verdict, detail = "REJECT_FAIL", "missing/ambiguous target axiom audit"
                 elif "sorryAx" in axioms or not axioms.issubset(ALLOWED_AXIOMS):
-                    verdict, detail = "REJECT_FAIL", f"disallowed axioms: {sorted(axioms - ALLOWED_AXIOMS)}"
+                    unexpected = sorted(axioms - ALLOWED_AXIOMS)
+                    verdict, detail = "REJECT_FAIL", f"disallowed axioms: {unexpected}"
                 else:
                     verdict = "REFUTED" if case.expected == "REFUTED" else "PROVED"
                     detail = f"axioms={sorted(axioms)}"
