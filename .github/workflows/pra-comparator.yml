@@ -1,0 +1,54 @@
+name: pra-comparator
+
+on:
+  push:
+    branches: ["feat/rmc-pra-003-isolation-provenance"]
+  pull_request:
+    branches: [main, "feat/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  comparator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1.7.1
+      - name: Ensure Comparator sandbox is available
+        run: |
+          if ! command -v bwrap >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y bubblewrap
+          fi
+          command -v bwrap
+      - name: Run Comparator against positive and adversarial candidates
+        run: |
+          mkdir -p artifacts
+          run_case() {
+            config="$1"
+            expected="$2"
+            output="$3"
+            rm -rf .lake
+            set +e
+            timeout 180s lake comparator --config="$config" --paranoid --json > "$output"
+            status=$?
+            set -e
+            if [ "$status" -ne "$expected" ]; then
+              echo "Unexpected Comparator exit: config=$config expected=$expected got=$status"
+              cat "$output"
+              exit 1
+            fi
+          }
+          run_case comparator.json 0 artifacts/comparator-positive.json
+          run_case comparator-axiom.json 1 artifacts/comparator-axiom.json
+          run_case comparator-mismatch.json 1 artifacts/comparator-mismatch.json
+      - name: Validate Comparator judgments and sandbox reports
+        run: python scripts/verify_comparator_reports.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pra-comparator-reports
+          path: artifacts/comparator-*.json
+          if-no-files-found: warn
+          retention-days: 90
