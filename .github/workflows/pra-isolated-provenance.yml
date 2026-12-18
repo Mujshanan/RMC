@@ -25,7 +25,7 @@ jobs:
       - name: Run isolated Lean probe and emit canonical evidence
         run: |
           python -m py_compile scripts/pra003_runner.py scripts/pra_verify_evidence.py
-          python scripts/pra003_runner.py --output artifacts/pra-003-evidence.json --timeout 60 --cpu-seconds 55 --memory-mib 2048 --require-all
+          python -m scripts.pra003_runner --output artifacts/pra-003-evidence.json --timeout 60 --cpu-seconds 55 --memory-mib 2048 --require-all
       - name: Verify canonical evidence
         run: python scripts/pra_verify_evidence.py artifacts/pra-003-evidence.json
       - name: Run PRA-002 and PRA-003 adversarial tests
