@@ -46,8 +46,8 @@ Python's JSON parser and Rust's serde parser need shared tests for duplicate obj
 ### A-08 — decimal-string grammar parity remains incomplete
 - **Severity:** medium (parser consistency)
 - **Finding:** decimal strings are parsed by Python `float` and Rust `f64::from_str`; accepted lexical forms may differ even when both reject non-finite results.
-- **Required correction:** define a single decimal-string grammar and test malformed, whitespace-padded, signed, exponent, and non-finite forms against shared fixtures.
-- **Status:** open.
+- **Correction:** both implementations now enforce the same ASCII decimal grammar: optional leading minus, canonical integer part, optional fractional part with digits, and optional exponent. Both reject leading plus, whitespace, leading zeros, incomplete fractions/exponents, non-finite tokens, and separators. Shared vectors are consumed by Python and Rust tests.
+- **Status:** implemented; latest CI pending.
 
 ### A-09 — independent implementation review outstanding
 
@@ -58,8 +58,8 @@ A reviewer should derive the FTCS stencil and stability condition independently,
 - [x] Golden reference payload consumed by Python and Rust; exact digest asserted.
 - [x] Duplicate-key rejection enforced in Python and Rust for both RMC-04 evidence and RMC-05 heat payloads.
 - [x] Add shared Unicode and integer-boundary canonical JSON vectors; negative-zero and overflow rejection are under CI verification.\n- [ ] Add malformed-decimal and decimal-grammar conformance vectors.
-- [ ] Shared adversarial vectors executed by both language test suites.
-- [ ] Canonical JSON conformance vectors pass identically in Python and Rust (latest CI pending).
+- [x] Shared adversarial vectors executed by both language test suites.
+- [ ] Canonical JSON and decimal-string conformance vectors pass identically in Python and Rust (latest CI pending).
 - [ ] Rust numerical implementation reviewed independently.
 - [ ] Python/Rust reason-code mapping reviewed.
 - [ ] Lean gate contract reviewed and its boundary documented.
