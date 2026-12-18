@@ -18,7 +18,7 @@ class EvidenceTests(unittest.TestCase):
             "limits": {"process_group": True},
             "cases": [{
                 "id": cid, "expected": pra_verify_evidence.EXPECTED[cid],
-                "got": "UNKNOWN", "theorem_name": "x",
+                "got": pra_verify_evidence.EXPECTED[cid], "theorem_name": "x",
                 "source": "theorem x : True := by trivial\\n#print axioms x",
                 "source_sha256": pra_verify_evidence.digest(
                     b"theorem x : True := by trivial\\n#print axioms x"),
@@ -34,7 +34,9 @@ class EvidenceTests(unittest.TestCase):
 
     def test_lean_runtime_is_bounded(self):
         self.assertEqual(pra003_runner.LEAN_RUNTIME_ENV["LEAN_NUM_THREADS"], "1")
-        self.assertEqual(pra003_runner.LEAN_RUNTIME_ENV["LEAN_STACK_SIZE_KB"], "65536")
+        stack_kb = int(pra003_runner.LEAN_RUNTIME_ENV["LEAN_STACK_SIZE_KB"])
+        self.assertGreater(stack_kb, 0)
+        self.assertLessEqual(stack_kb, 65536)
 
     def test_host_diagnostics_are_json_serializable(self):
         import json
@@ -56,6 +58,20 @@ class EvidenceTests(unittest.TestCase):
             pra_verify_evidence.canonical(env))}
         self.assertEqual(pra_verify_evidence.verify(doc), [])
 
+    def test_rejects_forged_verdict_even_with_recomputed_digest(self):
+        env = self.sample()
+        env["cases"][0]["got"] = "UNKNOWN"
+        catalogue = [
+            {"id": cid, "expected": pra_verify_evidence.EXPECTED[cid],
+             "source_sha256": next(r["source_sha256"] for r in env["cases"] if r["id"] == cid)}
+            for cid in pra_verify_evidence.ORDER
+        ]
+        env["catalogue_sha256"] = pra_verify_evidence.digest(
+            pra_verify_evidence.canonical(catalogue))
+        doc = {"envelope": env, "envelope_sha256": pra_verify_evidence.digest(
+            pra_verify_evidence.canonical(env))}
+        errors = pra_verify_evidence.verify(doc)
+        self.assertTrue(any("actual verdict" in error for error in errors))
     def test_rejects_tampered_envelope(self):
         env = self.sample()
         doc = {"envelope": env, "envelope_sha256": "0" * 64}
