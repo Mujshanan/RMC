@@ -144,6 +144,9 @@ def check_claim_binding(root,docs,bundle,repository,commit):
         try: source_config=parse_json_no_duplicates((root/filename).read_bytes())
         except (OSError,ValueError,json.JSONDecodeError): config_consistency=False; continue
         report_config=case_configs[case]
+        if not isinstance(source_config,dict) or not isinstance(report_config,dict):
+            config_consistency=False
+            continue
         for key in ("challenge_module","solution_module","theorem_names","permitted_axioms"):
             if source_config.get(key)!=report_config.get(key): config_consistency=False
     invocations={case:["lake","comparator",f"--config={filename}","--paranoid","--json"] for case,filename in configs.items()}
