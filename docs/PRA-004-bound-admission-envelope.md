@@ -1,6 +1,6 @@
 # PRA-004 — Bound Proof-Admission Envelope
 
-Status: P1a schema correction in progress; P1b–P4 not implemented.
+Status: P1a schema correction committed; validation runs pending. P1b–P4 not implemented.
 
 Date: 2026-12-18
 
@@ -198,7 +198,7 @@ This protocol does not:
 - P1c: define and validate deterministic bundle membership manifests for the
   challenge, all solution variants, and all Comparator configurations; bind
   each member path and digest, and reject missing, extra, or duplicate members.
-- P1c: bind both artifacts to the same exact challenge/configuration/solution
+  Bind both artifacts to the same exact challenge/configuration/solution
   identity; shared commit alone is insufficient.
 - P2: implement independent replay using exact artifact bytes.
 - P3: formalize verdict aggregation and prove admission soundness under
