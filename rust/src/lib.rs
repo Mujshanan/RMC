@@ -596,6 +596,28 @@ mod heat_tests {
  #[test]fn rejects_negative_zero_integer_encoding(){let raw=r#"{"schema_version":-0}"#;assert!(verify_heat_payload(raw,&A).is_err());}
  #[test]fn rejects_integer_outside_u64_range(){let raw=r#"{"schema_version":18446744073709551616}"#;assert!(verify_heat_payload(raw,&A).is_err());}
 
+ #[test]
+ fn executes_shared_canonical_json_vectors() {
+  let catalogue:serde_json::Value=serde_json::from_str(include_str!("../../fixtures/heat/canonical_vectors.json")).unwrap();
+  assert_eq!(catalogue["schema_version"],1);
+  for vector in catalogue["vectors"].as_array().unwrap() {
+   let raw=vector["raw"].as_str().unwrap();
+   let valid=vector["valid"].as_bool().unwrap();
+   let mut deserializer=serde_json::Deserializer::from_str(raw);
+   let parsed=StrictValue::deserialize(&mut deserializer).map(|v|v.0);
+   let result=parsed.and_then(|value| {
+    deserializer.end().map_err(|e|e.to_string())?;
+    let mut out=String::new();
+    super::canon(&value,&mut out).map_err(|e|e.to_string())?;
+    Ok(out)
+   });
+   if valid {
+    assert_eq!(result.unwrap(),vector["canonical"].as_str().unwrap(), "{}",vector["id"]);
+   } else {
+    assert!(result.is_err(),"{}",vector["id"]);
+   }
+  }
+ }
  #[test]fn accepts_reference(){assert!(verify_heat_payload(&payload(),&A).unwrap().accepted)}
  #[test]
  fn accepts_shared_python_golden_payload() {
