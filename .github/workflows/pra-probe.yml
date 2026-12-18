@@ -1,0 +1,31 @@
+name: pra-probe
+
+on:
+  push:
+    branches: ["feat/rmc-pra-001-lean-probe"]
+  pull_request:
+    branches: [main, "feat/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  pra-001:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1.7.1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run PRA-001 ten-case Lean admission probe
+        run: |
+          python -m py_compile scripts/pra_probe.py
+          python scripts/pra_probe.py --output artifacts/pra_probe_results.json --timeout 60 --require-all
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pra-001-probe-results
+          path: artifacts/pra_probe_results.json
+          if-no-files-found: warn
+          retention-days: 30
