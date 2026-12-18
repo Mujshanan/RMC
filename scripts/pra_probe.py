@@ -71,13 +71,15 @@ def source_for(case: Case) -> str:
 
 
 def reported_axioms(output: str) -> set[str] | None:
-    """Return the axiom set from Lean's '#print axioms', or None if absent."""
+    """Return Lean's reported axiom set; an explicit no-axioms report is empty."""
     matches = AXIOM_LINE.findall(output)
-    if not matches:
-        return None
-    # The final matching line belongs to the theorem printed at the end.
-    raw = matches[-1].strip()
-    return {item.strip() for item in raw.split(",") if item.strip()}
+    if matches:
+        # The final matching line belongs to the theorem printed at the end.
+        raw = matches[-1].strip()
+        return {item.strip() for item in raw.split(",") if item.strip()}
+    if "does not depend on any axioms" in output:
+        return set()
+    return None
 
 
 def run_case(case: Case, command: list[str], timeout: int) -> dict[str, object]:
