@@ -1,6 +1,6 @@
 # PRA-004 — Bound Proof-Admission Envelope
 
-Status: specification draft; not implemented.
+Status: P1a implementation added; CI validation pending. P1b–P4 not implemented.
 
 Date: 2026-12-18
 
@@ -192,7 +192,7 @@ This protocol does not:
 
 ## 10. Implementation gates
 
-- P1a: define and validate the canonical envelope schema.
+- P1a: define and validate the canonical envelope schema. Initial validator `scripts/pra004_envelope.py` and adversarial unit tests `scripts/test_pra004_envelope.py` now enforce exact schema keys, duplicate-key rejection, canonical envelope digest, pinned verifier-supplied identity fields, and exact supplied-byte SHA-256/size bindings for six artifact roles. This is a structural gate only; it does not verify attestations, Comparator semantics, or replay.
 - P1b: add a workflow that collects the two existing artifacts and verifies
   their exact subject digests and pinned provenance identities.
 - P1c: bind both artifacts to the same exact challenge/configuration/solution
