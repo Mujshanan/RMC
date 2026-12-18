@@ -63,6 +63,6 @@ jobs:
         if: always()
         with:
           name: pra-comparator-reports
-          path: artifacts/comparator-*.json
+          path: artifacts/comparator-*
           if-no-files-found: warn
           retention-days: 90
