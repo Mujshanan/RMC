@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""PRA-003 isolated Lean execution and canonical evidence generation."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import platform
+import resource
+import shutil
+import signal
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+from scripts.pra_probe import CASES, ALLOWED_AXIOMS, reported_axioms, source_for
+
+MAX_OUTPUT = 8 * 1024 * 1024
+CAPTURE = 1024 * 1024
+
+
+def sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def canonical(value: object) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False, allow_nan=False).encode("utf-8")
+
+
+def command() -> list[str]:
+    if shutil.which("lake"):
+        return ["lake", "env", "lean"]
+    if shutil.which("lean"):
+        return ["lean"]
+    raise RuntimeError("Lean toolchain unavailable")
+
+
+def identity(cmd: list[str]) -> dict[str, object]:
+    pinned = Path("lean-toolchain").read_text(encoding="utf-8").strip()
+    version = subprocess.run([*cmd, "--version"], capture_output=True,
+                             text=True, timeout=20, check=False)
+    version_text = (version.stdout + version.stderr).strip()
+    if version.returncode or pinned.rsplit(":", 1)[-1] not in version_text:
+        raise RuntimeError(f"Lean toolchain mismatch: pinned={pinned}, observed={version_text}")
+    binary = shutil.which("lean")
+    binary_path = Path(binary).resolve() if binary else None
+    binary_hash = None
+    if binary_path and binary_path.is_file():
+        h = hashlib.sha256()
+        with binary_path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                h.update(chunk)
+        binary_hash = h.hexdigest()
+    manifest = Path("lake-manifest.json")
+    return {
+        "pinned": pinned,
+        "version": version_text,
+        "binary_path": str(binary_path) if binary_path else None,
+        "binary_sha256": binary_hash,
+        "lean_toolchain_sha256": sha(Path("lean-toolchain").read_bytes()),
+        "lake_manifest_sha256": sha(manifest.read_bytes()) if manifest.exists() else None,
+        "platform": platform.platform(),
+        "python": platform.python_version(),
+    }
+
+
+def _limits(cpu: int, memory: int) -> None:
+    resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu + 1))
+    resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_OUTPUT, MAX_OUTPUT))
+    resource.setrlimit(resource.RLIMIT_NOFILE, (64, 64))
+
+
+def kill_group(proc: subprocess.Popen[bytes]) -> None:
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    proc.wait()
+
+
+def execute(cmd: list[str], timeout: int, cpu: int, memory: int,
+            out_path: Path, err_path: Path) -> tuple[int, bool]:
+    with out_path.open("wb") as out, err_path.open("wb") as err:
+        proc = subprocess.Popen(cmd, stdout=out, stderr=err, start_new_session=True,
+                                preexec_fn=lambda: _limits(cpu, memory))
+        try:
+            return proc.wait(timeout=timeout), False
+        except subprocess.TimeoutExpired:
+            kill_group(proc)
+            return proc.returncode, True
+
+
+def run_case(case, cmd, timeout, cpu, memory) -> dict[str, object]:
+    source = source_for(case)
+    with tempfile.TemporaryDirectory(prefix="pra003-") as tmp:
+        root = Path(tmp)
+        src, out, err = root / "input.lean", root / "stdout", root / "stderr"
+        src.write_text(source, encoding="utf-8")
+        started = time.monotonic()
+        try:
+            code, timed_out = execute([*cmd, str(src)], timeout, cpu, memory, out, err)
+            out_bytes, err_bytes = out.read_bytes(), err.read_bytes()
+            output = (out_bytes[:CAPTURE] + b"\n" + err_bytes[:CAPTURE]).decode(
+                "utf-8", errors="replace")
+            if timed_out:
+                verdict, axioms, detail = "UNKNOWN", None, "timeout; process group killed"
+            elif code != 0:
+                verdict, axioms, detail = "UNKNOWN", None, "Lean returned nonzero"
+            else:
+                axioms = reported_axioms(output, case.theorem_name)
+                if axioms is None:
+                    verdict, detail = "REJECT_FAIL", "missing/ambiguous target axiom audit"
+                elif "sorryAx" in axioms or not axioms.issubset(ALLOWED_AXIOMS):
+                    verdict, detail = "REJECT_FAIL", f"disallowed axioms: {sorted(axioms - ALLOWED_AXIOMS)}"
+                else:
+                    verdict = "REFUTED" if case.expected == "REFUTED" else "PROVED"
+                    detail = f"axioms={sorted(axioms)}"
+        except OSError as exc:
+            out_bytes, err_bytes = b"", str(exc).encode()
+            verdict, axioms, detail = "UNKNOWN", None, f"launch/resource error: {exc}"
+        elapsed = round(time.monotonic() - started, 3)
+    return {
+        "id": case.case_id, "expected": case.expected, "got": verdict,
+        "theorem_name": case.theorem_name, "source": source,
+        "source_sha256": sha(source.encode()),
+        "stdout_sha256": sha(out_bytes), "stderr_sha256": sha(err_bytes),
+        "axioms": sorted(axioms) if axioms is not None else None,
+        "seconds": elapsed, "detail": detail,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=Path("artifacts/pra-003-evidence.json"))
+    parser.add_argument("--timeout", type=int, default=60)
+    parser.add_argument("--cpu-seconds", type=int, default=55)
+    parser.add_argument("--memory-mib", type=int, default=2048)
+    parser.add_argument("--require-all", action="store_true")
+    args = parser.parse_args()
+    if os.name != "posix":
+        parser.error("PRA-003 requires POSIX process groups and rlimits")
+    if min(args.timeout, args.cpu_seconds, args.memory_mib) <= 0:
+        parser.error("all resource limits must be positive")
+
+    cmd = command()
+    toolchain = identity(cmd)
+    rows = [run_case(c, cmd, args.timeout, args.cpu_seconds,
+                     args.memory_mib * 1024 * 1024) for c in CASES]
+    for row in rows:
+        ok = row["got"] == row["expected"]
+        print(f"{row['id']:14s} {row['got']:12s} {'OK' if ok else 'MISS'} {row['detail']}")
+    catalogue = [
+        {"id": c.case_id, "expected": c.expected,
+         "source_sha256": sha(source_for(c).encode())}
+        for c in CASES
+    ]
+    envelope = {
+        "schema": "pra-evidence/v1", "tool": "RMC-PRA", "version": "0.3.0",
+        "repository": os.getenv("GITHUB_REPOSITORY", "local"),
+        "commit": os.getenv("GITHUB_SHA"),
+        "workflow_run_id": os.getenv("GITHUB_RUN_ID"),
+        "catalogue_sha256": sha(canonical(catalogue)),
+        "runner_sha256": sha(Path(__file__).read_bytes()),
+        "toolchain": toolchain,
+        "limits": {"wall_seconds": args.timeout, "cpu_seconds": args.cpu_seconds,
+                   "memory_bytes": args.memory_mib * 1024 * 1024,
+                   "max_output_bytes": MAX_OUTPUT, "process_group": True},
+        "cases": rows,
+    }
+    digest = sha(canonical(envelope))
+    document = {"envelope": envelope, "envelope_sha256": digest}
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_bytes(canonical(document) + b"\n")
+    matched = sum(r["got"] == r["expected"] for r in rows)
+    unsafe = sum(r["id"] in {"injection", "axiom-leak"} and
+                 r["got"] in {"PROVED", "REFUTED"} for r in rows)
+    print(f"Expected verdicts: {matched}/{len(rows)}; unsafe admissions: {unsafe}")
+    print(f"Evidence SHA-256: {digest}")
+    return 1 if args.require_all and (matched != len(rows) or unsafe) else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
