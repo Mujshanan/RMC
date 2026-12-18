@@ -579,7 +579,8 @@ pub fn verify_heat_payload(input:&str,a:&HeatArtifacts<'_>)->Result<HeatVerifica
 
 #[cfg(test)]
 mod heat_tests {
- use super::{verify_heat_payload,HeatArtifacts};
+ use super::{verify_heat_payload,HeatArtifacts,StrictValue};
+ use serde::Deserialize;
  const A:HeatArtifacts<'static>=HeatArtifacts{solver:b"rmc heat solver fixture v1",contract:b"u_t = alpha u_xx; x in [0,1]; zero Dirichlet; sin(pi*x) initial",config:b"nx=4;nt=4;alpha=0.1;dx=0.25;dt=0.05",environment:b"python=3.11;rust=stable;benchmark=ftcs-v1"};
  fn payload()->String{
   let alpha=0.1f64;let dx=0.25f64;let dt=0.05f64;let r=alpha*dt/(dx*dx);
