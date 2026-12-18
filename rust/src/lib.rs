@@ -94,7 +94,6 @@ impl<'de> Deserialize<'de> for StrictValue {
     }
 }
 
-
 #[derive(Clone, Copy, Debug)]
 pub struct ArtifactBytes<'a> {
     pub solver: &'a [u8],
