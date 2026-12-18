@@ -57,7 +57,7 @@ A reviewer should derive the FTCS stencil and stability condition independently,
 
 - [x] Golden reference payload consumed by Python and Rust; exact digest asserted.
 - [x] Duplicate-key rejection enforced in Python and Rust for both RMC-04 evidence and RMC-05 heat payloads.
-- [x] Add shared Unicode and integer-boundary canonical JSON vectors; negative-zero and overflow rejection are under CI verification.\n- [ ] Add malformed-decimal and decimal-grammar conformance vectors.
+- [x] Add shared Unicode and integer-boundary canonical JSON vectors; negative-zero and overflow rejection are under CI verification.\n- [x] Add shared malformed-decimal and decimal-grammar conformance vectors; latest CI pending.
 - [x] Shared adversarial vectors executed by both language test suites.
 - [ ] Canonical JSON and decimal-string conformance vectors pass identically in Python and Rust (latest CI pending).
 - [ ] Rust numerical implementation reviewed independently.
