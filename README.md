@@ -6,6 +6,7 @@ RMC is a factory-head component for AI-generated scientific solvers. It combines
 
 - Python computes the finite-probe decomposition and creates a versioned evidence payload.
 - The payload binds solver, equation contract, configuration, probe-set, and environment bytes by SHA-256.
+- Python and Rust reject duplicate JSON object keys before canonicalization.
 - Rust receives the payload and the exact five artifact byte sequences, recomputes their hashes, recomputes the payload digest, and independently checks the numerical acceptance gates.
 - Lean specifies the logical acceptance contract, including payload-digest and artifact-binding gates.
 - RMC repair memory prioritizes repairs; it cannot override a failed or incomplete certificate.
