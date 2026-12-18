@@ -2,7 +2,7 @@
 
 **Updated:** 2026-12-18  
 **Branch:** `feat/rmc-05-heat-equation-benchmark`  
-**Overall pilot completion:** **77%** — implementation and CI gates are substantially complete; independent review and assurance work remain. This is a project-management estimate, not a correctness probability.
+**Overall pilot completion:** **78%** — implementation and CI gates are substantially complete; independent review and assurance work remain. This is a project-management estimate, not a correctness probability.
 
 ## Phase tracking
 
@@ -14,7 +14,7 @@
 | RMC-04 hash-bound evidence and profiling | 100% | PR #5 draft | Merge only with parent PR and review |
 | RMC-05 finite-grid heat benchmark | 100% | PR #6 draft | Fresh CI plus independent review |
 | Shared golden payload and adversarial vectors | 100% | Implemented; CI running | Python/Rust exact digest and vector parity |
-| Canonical JSON conformance and parser hardening | 70% | In progress | Duplicate-key rejection, golden payload, shared Unicode/i64/u64 vectors implemented; latest CI pending; decimal grammar remains |
+| Canonical JSON conformance and parser hardening | 85% | In progress | Duplicate-key rejection, golden payload, shared Unicode/integer vectors, and shared decimal grammar implemented; latest CI pending |
 | Independent numerical/security review | 0% | Not started externally | Written review and resolved findings |
 | Provenance/source-execution assurance | 0% | Not designed | Explicit evidence model; hashes alone are insufficient |
 | CAL admission/integration | 0% | Deferred | Independent review and explicit CAL adapter contract |
@@ -22,15 +22,15 @@
 ## Current evidence
 
 - RMC-04 Lean profiling, Rust formatting/tests, and artifact capture passed on the profiling branch.
-- RMC-05 Python: 30 tests and Ruff passed on the earlier executable baseline; new canonical-vector tests are pending CI.
+- RMC-05 Python: 30 tests and Ruff passed on the earlier executable baseline; new canonical-vector and decimal-grammar tests are pending CI.
 - RMC-05 Lean 4.37.0 build and profiler capture passed on PR head `5097d522`.
-- Rust formatting passed; 18 Rust tests passed on the earlier executable baseline; new integer-boundary and shared-vector tests are pending CI.
+- Rust formatting passed; 18 Rust tests passed on the earlier executable baseline; new integer-boundary, canonical-vector, and decimal-grammar tests are pending CI.
 - The latest branch head includes the preliminary audit report and status documentation; executable changes were CI-tested.
 
 ## Blocking items
 
 1. Confirm final Rust test result on the golden-payload commit.
-2. Complete strict cross-language JSON parser conformance: verify Unicode/integer vectors, then define decimal-string grammar.
+2. Complete strict cross-language JSON parser conformance by passing the latest Unicode, integer-boundary, and decimal-string vectors in CI.
 3. Obtain independent numerical and security review.
 4. Keep PRs #5 and #6 draft and unmerged until the review is complete.
 5. Do not integrate with CAL before these gates close.
