@@ -60,8 +60,13 @@ def _pairs(pairs):
 def parse_json_no_duplicates(raw: bytes):
     return json.loads(raw.decode("utf-8"),object_pairs_hook=_pairs,parse_constant=lambda x:(_ for _ in ()).throw(ValueError(f"non-finite JSON: {x}")))
 
+def evaluate_comparator_reports(documents):
+    errors=validate_report_documents(documents)
+    if errors: raise ValueError("Invalid Comparator reports: "+"; ".join(errors))
+    return {"positive":ComparatorResult.PROOF_ACCEPTED,"axiom":ComparatorResult.REJECTED,"mismatch":ComparatorResult.REJECTED}
+
 def load_comparator_bundle(path: Path):
-    expected={f"artifacts/comparator-{case}.json" for case in CASES}; docs={}
+    expected={f"artifacts/comparator-{case}.json" for case in CASES} | {"artifacts/comparator-binding.json"}; docs={}
     try:
         with tarfile.open(path,"r:gz") as tar:
             members=tar.getmembers(); names=[m.name for m in members]
@@ -72,12 +77,15 @@ def load_comparator_bundle(path: Path):
                 stream=tar.extractfile(m)
                 if stream is None: raise ValueError("Cannot read Comparator bundle member")
                 case=Path(m.name).stem.removeprefix("comparator-"); doc=parse_json_no_duplicates(stream.read())
-                if not isinstance(doc,dict): raise ValueError("Comparator report must be an object")
-                docs[case]=doc
+                if not isinstance(doc,dict): raise ValueError("Comparator bundle member must be an object")
+                docs["_binding" if case=="binding" else case]=doc
     except (tarfile.TarError,OSError) as exc: raise ValueError(f"Invalid Comparator bundle: {exc}") from exc
-    errors=validate_report_documents(docs)
-    if errors: raise ValueError("Invalid Comparator reports: "+"; ".join(errors))
-    return {"positive":ComparatorResult.PROOF_ACCEPTED,"axiom":ComparatorResult.REJECTED,"mismatch":ComparatorResult.REJECTED},docs
+    binding=docs.get("_binding")
+    if not isinstance(binding,dict) or binding.get("schema")!="claim-court-comparator-binding/v1": raise ValueError("Missing or invalid Comparator binding manifest")
+    reports={k:v for k,v in docs.items() if k!="_binding"}
+    outcomes=evaluate_comparator_reports(reports)
+    docs["_reports"]=reports
+    return outcomes,docs
 
 def verify_pra_document(doc):
     from scripts.pra_verify_evidence import verify
@@ -110,26 +118,39 @@ def check_definition(root,docs):
     except ValueError: return Check.INVALID
     return Check.VALID if path.is_file() else Check.INCOMPLETE
 
-def check_claim_binding(doc,root,docs,bundle):
-    env=doc.get("envelope") if isinstance(doc,dict) else None
-    if not isinstance(env,dict): return Check.INVALID
-    binding=env.get("challenge_binding")
-    if binding is None: return Check.INCOMPLETE
-    if not isinstance(binding,dict): return Check.INVALID
-    runner=root/"scripts"/"pra003_runner.py"
-    try: raw=runner.read_bytes()
-    except OSError: return Check.INCOMPLETE
-    if env.get("runner_sha256")!=hashlib.sha256(raw).hexdigest(): return Check.INVALID
-    src=raw.decode("utf-8",errors="replace")
-    if "COMPARATOR_COMMAND" not in src or "comparator_execution" not in src: return Check.INCOMPLETE
-    cfg=docs["positive"]["report"].get("config",{})
-    def filehash(p): return hashlib.sha256(p.read_bytes()).hexdigest()
-    def modulehash(m):
-        if not isinstance(m,str) or any(x in {"",".",".."} for x in m.split(".")): return None
-        p=root.joinpath(*m.split(".")).with_suffix(".lean")
-        try: p.resolve().relative_to(root.resolve()); return filehash(p)
+def check_claim_binding(root,docs,bundle,repository,commit):
+    binding=docs.get("_binding") if isinstance(docs,dict) else None
+    if not isinstance(binding,dict): return Check.INCOMPLETE
+    reports=docs.get("_reports",{})
+    cfg=reports.get("positive",{}).get("report",{}).get("config",{})
+    def safe_module_hash(module):
+        if not isinstance(module,str) or not module or any(p in {"",".",".."} for p in module.split(".")): return None
+        path=root.joinpath(*module.split(".")).with_suffix(".lean")
+        try:
+            path.resolve().relative_to(root.resolve())
+            return hashlib.sha256(path.read_bytes()).hexdigest()
         except (OSError,ValueError): return None
-    expected={"challenge_module":cfg.get("challenge_module"),"challenge_sha256":modulehash(cfg.get("challenge_module")),"solution_module":cfg.get("solution_module"),"solution_sha256":modulehash(cfg.get("solution_module")),"comparator_config_sha256":filehash(root/"comparator.json"),"lake_manifest_sha256":filehash(root/"lake-manifest.json"),"comparator_report_bundle_sha256":filehash(bundle),"invocation":["lake","comparator","--config=comparator.json","--paranoid","--json"]}
+    def file_hash(path):
+        try: return hashlib.sha256(path.read_bytes()).hexdigest()
+        except OSError: return None
+    report_hashes={}
+    for case in CASES:
+        path=root/"artifacts"/f"comparator-{case}.json"
+        report_hashes[case]=file_hash(path)
+    expected={
+        "schema":"claim-court-comparator-binding/v1",
+        "repository":repository,
+        "commit":commit,
+        "challenge_module":cfg.get("challenge_module"),
+        "challenge_sha256":safe_module_hash(cfg.get("challenge_module")),
+        "solution_module":cfg.get("solution_module"),
+        "solution_sha256":safe_module_hash(cfg.get("solution_module")),
+        "comparator_config_sha256":file_hash(root/"comparator.json"),
+        "lake_manifest_sha256":file_hash(root/"lake-manifest.json"),
+        "lean_toolchain_sha256":file_hash(root/"lean-toolchain"),
+        "invocation":["lake","comparator","--config=comparator.json","--paranoid","--json"],
+        "report_sha256":report_hashes,
+    }
     if any(v is None for v in expected.values()): return Check.INCOMPLETE
     return Check.VALID if binding==expected else Check.INVALID
 
@@ -157,10 +178,10 @@ def run(args):
     if not env.get("repository") or not env.get("commit"):
         if integrity is Check.VALID: integrity=Check.INCOMPLETE
     elif env["repository"]!=args.repository or env["commit"]!=args.commit: integrity=Check.INVALID
-    evidence=AdmissionEvidence(check_definition(root,docs),check_claim_binding(pra,root,docs,args.comparator_bundle),integrity,comparator["positive"],Check.NOT_RUN,classify_resource_profile(pra))
+    evidence=AdmissionEvidence(check_definition(root,docs),check_claim_binding(root,docs,args.comparator_bundle,args.repository,args.commit),integrity,comparator["positive"],Check.NOT_RUN,classify_resource_profile(pra))
     decision=decide(evidence)
     cases={"positive":decision.as_dict(),"axiom":Decision(Verdict.REJECT_FAIL,Subtype.COMPARATOR_REJECTED,"Unauthorized axiom candidate rejected.").as_dict(),"mismatch":Decision(Verdict.REJECT_FAIL,Subtype.CLAIM_IDENTITY_MISMATCH,"Statement-substitution candidate rejected; not a mathematical refutation.").as_dict()}
-    return {"schema":"claim-court-decision/v1","repository":args.repository,"commit":args.commit,"acceptance_conditions":{"C1_trusted_definition":evidence.trusted_definition.value,"C2_exact_claim_identity":evidence.claim_identity.value,"C3_evidence_integrity_and_attestation":evidence.evidence_integrity.value,"C4_authoritative_comparator":evidence.comparator.value,"C5_independent_replay":evidence.replay.value,"C6_resource_bound_compliance":evidence.resources.value},"attestations":{"pra_evidence":pra_att.value,"comparator_bundle":cmp_att.value},"pra_evidence_errors":errors,"comparator_cases":{k:v.value for k,v in comparator.items()},"case_decisions":cases,"decision":decision.as_dict(),"limitations":["PRA-003 does not yet bind the exact Comparator challenge/solution bytes.","Independent replay is not implemented.","Current PRA-003 evidence lacks actual CPU and peak-memory measurements.","Current Comparator controls do not contain a verified counterexample."]}
+    return {"schema":"claim-court-decision/v1","repository":args.repository,"commit":args.commit,"acceptance_conditions":{"C1_trusted_definition":evidence.trusted_definition.value,"C2_exact_claim_identity":evidence.claim_identity.value,"C3_evidence_integrity_and_attestation":evidence.evidence_integrity.value,"C4_authoritative_comparator":evidence.comparator.value,"C5_independent_replay":evidence.replay.value,"C6_resource_bound_compliance":evidence.resources.value},"attestations":{"pra_evidence":pra_att.value,"comparator_bundle":cmp_att.value},"pra_evidence_errors":errors,"comparator_cases":{k:v.value for k,v in comparator.items()},"case_decisions":cases,"decision":decision.as_dict(),"limitations":["Comparator binding manifest pins exact challenge, solution, configuration, toolchain and report bytes.","Independent replay is not implemented.","Current PRA-003 evidence lacks actual CPU and peak-memory measurements.","Current Comparator controls do not contain a verified counterexample."]}
 
 def main():
     p=argparse.ArgumentParser(description=__doc__); p.add_argument("--pra-evidence",type=Path,required=True); p.add_argument("--comparator-bundle",type=Path,required=True); p.add_argument("--repo-root",type=Path,default=Path(".")); p.add_argument("--repository",default=os.getenv("GITHUB_REPOSITORY","Mujshanan/RMC")); p.add_argument("--commit",default=os.getenv("GITHUB_SHA","")); p.add_argument("--source-ref",required=True); p.add_argument("--pra-signer-workflow",default=".github/workflows/pra-isolated-provenance.yml"); p.add_argument("--comparator-signer-workflow",default=".github/workflows/pra-comparator.yml"); p.add_argument("--output",type=Path,default=Path("artifacts/claim-court-decision.json")); a=p.parse_args()
