@@ -19,8 +19,11 @@ class EvidenceTests(unittest.TestCase):
             "toolchain": {"pinned": "leanprover/lean4:v4.37.0"},
             "limits": {"process_group": True},
             "cases": [{
-                "id": cid, "got": "UNKNOWN", "source": "theorem x : True := by trivial",
-                "source_sha256": pra_verify_evidence.digest(b"theorem x : True := by trivial"),
+                "id": cid, "expected": pra_verify_evidence.EXPECTED[cid],
+                "got": "UNKNOWN", "theorem_name": "x",
+                "source": "theorem x : True := by trivial\\n#print axioms x",
+                "source_sha256": pra_verify_evidence.digest(
+                    b"theorem x : True := by trivial\\n#print axioms x"),
                 "stdout_sha256": "a" * 64, "stderr_sha256": "b" * 64, "seconds": 0.1,
             } for cid in sorted(pra_verify_evidence.IDS)],
         }
@@ -33,6 +36,13 @@ class EvidenceTests(unittest.TestCase):
 
     def test_accepts_well_formed_envelope(self):
         env = self.sample()
+        catalogue = [
+            {"id": cid, "expected": pra_verify_evidence.EXPECTED[cid],
+             "source_sha256": next(r["source_sha256"] for r in env["cases"] if r["id"] == cid)}
+            for cid in pra_verify_evidence.ORDER
+        ]
+        env["catalogue_sha256"] = pra_verify_evidence.digest(
+            pra_verify_evidence.canonical(catalogue))
         doc = {"envelope": env, "envelope_sha256": pra_verify_evidence.digest(
             pra_verify_evidence.canonical(env))}
         self.assertEqual(pra_verify_evidence.verify(doc), [])
