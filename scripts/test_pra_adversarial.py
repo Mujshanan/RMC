@@ -125,7 +125,8 @@ class EvidenceShapeTests(unittest.TestCase):
     def test_rejects_forged_or_unknown_actual_verdict_label(self):
         rows = self.valid_rows()
         rows[0]["got"] = "CERTIFIED"
-        self.assertTrue(any("invalid actual verdict" in e for e in pra_probe.validate_results(rows)))
+        errors = pra_probe.validate_results(rows)
+        self.assertTrue(any("invalid actual verdict" in error for error in errors))
 
     def test_rejects_nonfinite_elapsed_time(self):
         rows = self.valid_rows()
