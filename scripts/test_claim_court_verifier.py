@@ -18,6 +18,21 @@ def docs():
     ax={"version":"0.1.0","sandboxed":True,"judgement":"failure","report":dict(common,kernel_reports={k:stage("skipped") for k in KERNELS},compare_statements=stage("success"),check_axioms={"judgement":"failure","output":{"str":{"string":"Illegal axiom detected: 'pra_untrusted'"}}},config=dict(cfg,solution_module="PRAComparator.SolutionAxiom"))}
     mm={"version":"0.1.0","sandboxed":True,"judgement":"failure","report":dict(common,kernel_reports={k:stage("skipped") for k in KERNELS},compare_statements={"judgement":"failure","output":{"str":{"string":"Challenge and solution theorem statement do not match: 'pra_target'"}}},check_axioms=stage("skipped"),config=dict(cfg,solution_module="PRAComparator.SolutionMismatch"))}
     return {"positive":pos,"axiom":ax,"mismatch":mm}
+
+def prepare_fixture(root,d):
+    (root/"PRAComparator").mkdir()
+    (root/"artifacts").mkdir()
+    (root/"PRAComparator/Challenge.lean").write_text("theorem pra_target : True := by sorry")
+    modules={"positive":"Solution","axiom":"SolutionAxiom","mismatch":"SolutionMismatch"}
+    config_files={"positive":"comparator.json","axiom":"comparator-axiom.json","mismatch":"comparator-mismatch.json"}
+    for case,mod in modules.items():
+        (root/"PRAComparator"/f"{mod}.lean").write_text("theorem pra_target : True := by trivial")
+        cfg=d[case]["report"]["config"]
+        payload={k:cfg[k] for k in ("challenge_module","solution_module","theorem_names","permitted_axioms")}
+        (root/config_files[case]).write_text(json.dumps(payload))
+        (root/"artifacts"/f"comparator-{case}.json").write_text(json.dumps(d[case]))
+    (root/"lake-manifest.json").write_text("{}")
+    (root/"lean-toolchain").write_text("leanprover/lean4:v4.37.0")
 def evidence(**kw):
     x=dict(trusted_definition=Check.VALID,claim_identity=Check.VALID,evidence_integrity=Check.VALID,comparator=ComparatorResult.PROOF_ACCEPTED,replay=Check.VALID,resources=ResourceResult.WITHIN_BOUNDS); x.update(kw); return AdmissionEvidence(**x)
 
@@ -63,14 +78,7 @@ class ClaimCourtTests(unittest.TestCase):
         d=docs()
         with tempfile.TemporaryDirectory() as td:
             root=Path(td)
-            (root/"PRAComparator").mkdir()
-            (root/"PRAComparator/Challenge.lean").write_text("theorem pra_target : True := by sorry")
-            (root/"PRAComparator/Solution.lean").write_text("theorem pra_target : True := by trivial")
-            (root/"comparator.json").write_text(json.dumps({"challenge_module":"PRAComparator.Challenge","solution_module":"PRAComparator.Solution","theorem_names":["pra_target"],"permitted_axioms":["propext","Quot.sound","Classical.choice"]}))
-            (root/"lake-manifest.json").write_text("{}")
-            (root/"lean-toolchain").write_text("leanprover/lean4:v4.37.0")
-            (root/"artifacts").mkdir()
-            for k,v in d.items(): (root/"artifacts"/f"comparator-{k}.json").write_text(json.dumps(v))
+            prepare_fixture(root,d)
             binding=create_binding(root,"Mujshanan/RMC","a"*40)
             bundle=root/"r.tar.gz"
             with tarfile.open(bundle,"w:gz") as t:
@@ -88,12 +96,7 @@ class ClaimCourtTests(unittest.TestCase):
     def test_exact_byte_binding_detects_statement_swap(self):
         d=docs()
         with tempfile.TemporaryDirectory() as td:
-            root=Path(td); (root/"PRAComparator").mkdir()
-            (root/"PRAComparator/Challenge.lean").write_text("theorem pra_target : True := by sorry")
-            (root/"PRAComparator/Solution.lean").write_text("theorem pra_target : True := by trivial")
-            (root/"comparator.json").write_text(json.dumps({"challenge_module":"PRAComparator.Challenge","solution_module":"PRAComparator.Solution"})); (root/"lake-manifest.json").write_text("{}"); (root/"lean-toolchain").write_text("leanprover/lean4:v4.37.0")
-            (root/"artifacts").mkdir()
-            for k,v in d.items(): (root/"artifacts"/f"comparator-{k}.json").write_text(json.dumps(v))
+            root=Path(td); prepare_fixture(root,d)
             binding=create_binding(root,"Mujshanan/RMC","a"*40)
             from scripts.claim_court_verifier import check_claim_binding
             import hashlib
