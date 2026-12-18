@@ -1,0 +1,47 @@
+name: pra-isolated-provenance
+
+on:
+  push:
+    branches: ["feat/rmc-pra-003-isolation-provenance"]
+  pull_request:
+    branches: [main, "feat/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  pra-003:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1.7.1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run isolated Lean probe and emit canonical evidence
+        run: |
+          python -m py_compile scripts/pra003_runner.py scripts/pra_verify_evidence.py
+          python scripts/pra003_runner.py --output artifacts/pra-003-evidence.json --timeout 60 --cpu-seconds 55 --memory-mib 2048 --require-all
+      - name: Verify canonical evidence
+        run: python scripts/pra_verify_evidence.py artifacts/pra-003-evidence.json
+      - name: Run PRA-002 and PRA-003 adversarial tests
+        run: |
+          python -m unittest scripts.test_pra_adversarial -v
+          python -m unittest scripts.test_pra003 -v
+      - name: Attest evidence with GitHub OIDC
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: artifacts/pra-003-evidence.json
+      - name: Verify signed artifact attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh attestation verify artifacts/pra-003-evidence.json --repo "$GITHUB_REPOSITORY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pra-003-attested-evidence
+          path: artifacts/pra-003-evidence.json
+          retention-days: 90
