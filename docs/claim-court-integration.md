@@ -1,72 +1,77 @@
 # Claim Court integration — PRA-003 and Lean Comparator
 
-Status: P1c exact-byte binding implemented; end-to-end GitHub Actions validation pending.
+Status: P1c exact-byte binding implemented for the three-case Comparator pilot; P1b source-run selection is explicit; end-to-end admission validation pending.
 
 ## Data flow
 
-1. pra-comparator runs the positive and adversarial Comparator configurations.
-2. After the reports are generated, scripts/create_comparator_binding.py
-   hashes the exact challenge and solution source files, Comparator config,
-   Lake manifest, Lean toolchain declaration, and all three raw report files.
-3. The report files and binding manifest are placed in one tarball and attested
-   by the Comparator workflow.
-4. pra-isolated-provenance independently emits and attests canonical PRA-003
-   evidence.
-5. pra-admission waits for successful source workflows on the same exact
-   branch commit, downloads the named artifacts, and verifies each attestation
-   against its exact certificate identity, source ref, source commit, OIDC
-   issuer, and SLSA provenance predicate.
-6. Claim Court validates the archive membership, report semantics, exact-byte
-   binding, PRA evidence, attestations, and six-condition admission policy.
+1. pra-comparator runs the positive, axiom-injection, and statement-mismatch
+   configurations.
+2. scripts/create_comparator_binding.py verifies that each report's embedded
+   configuration matches its checked-out JSON config, then hashes the exact
+   challenge module, all three solution modules, all three config files, Lake
+   manifest, Lean toolchain declaration, and raw report bytes.
+3. The four-member report/binding archive is attested by the Comparator
+   workflow.
+4. pra-isolated-provenance emits and attests canonical PRA-003 evidence.
+5. pra-admission requires explicit source run IDs. Its run-policy validator
+   checks repository, workflow path, exact commit, branch, event, completion,
+   and successful conclusion before downloading artifacts.
+6. Claim Court validates archive membership, report semantics, exact-byte
+   binding, PRA evidence, both artifact attestations, and the six-condition
+   admission policy.
 
-The binding is deliberately carried inside the attested Comparator archive.
-A shared Git commit alone is not treated as proof that the report refers to
-the exact challenge and solution bytes.
+A shared Git commit is not treated as exact claim binding. The manifest is
+inside the attested Comparator archive, and the verifier recomputes its
+contents from the checked-out source and raw report bytes.
 
-## Exact-byte binding manifest
+## Binding manifest
 
 Schema: claim-court-comparator-binding/v1.
 
-The manifest binds:
-- repository and 40-character commit;
+Bound fields:
+- repository and exact commit;
 - challenge module name and SHA-256;
-- solution module name and SHA-256;
-- Comparator configuration SHA-256;
-- lake-manifest.json SHA-256;
-- lean-toolchain SHA-256;
-- exact invocation vector;
-- SHA-256 of each positive, axiom-injection, and statement-mismatch report.
+- each of the positive, axiom-injection, and statement-mismatch solution
+  module names and SHA-256 digests;
+- each Comparator configuration file and SHA-256 digest;
+- Lake manifest and Lean toolchain declaration hashes;
+- per-case exact invocation vectors;
+- raw SHA-256 digests of all three Comparator report JSON files.
 
-The verifier recomputes source/config/toolchain hashes from the checked-out
-commit and report hashes from the raw bytes inside the attested tarball. A
-statement swap, stale report, changed configuration, changed toolchain
-declaration, missing report, duplicate archive member, or wrong commit causes
-C2 to fail closed.
+The archive must contain exactly the three report files and the binding
+manifest. Duplicate, missing, extra, oversized, or malformed members fail
+closed. Config/report disagreement, statement substitution, stale report
+bytes, modified solution variants, changed toolchain declaration, or a
+different repository/commit causes C2 to fail.
+
+Current limitation: this binds the pilot's direct challenge and solution
+modules, not a general transitive source/import closure or arbitrary project
+bundle. That broader manifest remains future work.
 
 ## Six acceptance conditions
 
 | Condition | Current status | Reason |
 |---|---|---|
-| C1 Trusted formal definition | VALID after module/path check | Configured challenge module exists in the pinned checkout. This does not prove human intent. |
-| C2 Exact claim identity | VALID only when manifest recomputation matches | Exact challenge, solution, config, toolchain, invocation and report bytes are bound. |
-| C3 Evidence integrity and attestation | VALID only after CI verification | PRA semantic validation plus two exact-identity attestations. |
-| C4 Authoritative Comparator | VALID after report validation | Positive case and all six paranoid checkers; attack controls checked at expected stages. |
-| C5 Independent replay | NOT_RUN | Separate replay is not implemented. |
-| C6 Resource-bound compliance | INCOMPLETE | Wall time and declared limits exist; actual CPU and peak-memory use are missing. |
+| C1 Trusted formal definition | VALID after module/path check | Configured challenge module exists in the pinned checkout. This does not establish that the formal statement captures the intended human claim. |
+| C2 Exact claim identity | VALID only when manifest recomputation matches | Challenge, all solution variants, configs, toolchain, invocations and reports are bound. |
+| C3 Evidence integrity and attestation | VALID only after CI verification | PRA semantic validation plus two pinned artifact attestations and explicit source-run identity checks. |
+| C4 Authoritative Comparator | VALID after report validation | Positive case and all six paranoid checkers; attack controls rejected at expected stages. |
+| C5 Independent replay | NOT_RUN | A separate replay workflow is not yet implemented. |
+| C6 Resource-bound compliance | INCOMPLETE | Declared wall/CPU/memory bounds exist; actual CPU and peak-memory measurements are missing. |
 
 ## Current verdict policy
 
 - Positive Comparator acceptance is necessary, not sufficient, for PROVED.
 - Axiom injection and statement substitution are REJECT_FAIL candidate outcomes.
   Neither is a mathematical counterexample, so neither yields REFUTED.
-- Even after C2 is valid, the current admission remains UNKNOWN because C5
-  independent replay and C6 measured resource accounting are incomplete.
-- PROVED requires all six conditions to be VALID and an authoritative proof
+- Even with C2 valid, current admission remains UNKNOWN because C5 and C6 are
+  incomplete.
+- PROVED requires all six conditions to be VALID and authoritative proof
   acceptance. REFUTED requires an independently checked counterexample or
   proof of the negation.
 
 ## Explicit non-claims
 
-This integration does not implement independent replay, actual CPU/memory
+This integration does not yet implement independent replay, actual CPU/memory
 accounting, or a proof that the formal challenge expresses the intended human
 claim. It does not modify Lean Comparator or replace its proof kernels.
