@@ -1,0 +1,35 @@
+name: pra-adversarial
+
+on:
+  push:
+    branches: ["feat/rmc-pra-002-adversarial-admission"]
+  pull_request:
+    branches: [main, "feat/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  pra-adversarial:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1.7.1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run PRA-001 Lean baseline
+        run: |
+          python -m py_compile scripts/pra_probe.py
+          python scripts/pra_probe.py --output artifacts/pra_probe_results.json --timeout 60 --require-all
+      - name: Run PRA-002 adversarial regression tests
+        run: |
+          python -m py_compile scripts/test_pra_adversarial.py
+          python -m unittest scripts.test_pra_adversarial -v
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pra-002-adversarial-results
+          path: artifacts/pra_probe_results.json
+          if-no-files-found: warn
+          retention-days: 30
