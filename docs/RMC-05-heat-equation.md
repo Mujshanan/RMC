@@ -26,9 +26,11 @@ interior discrete update residual from the supplied grid.
 
 ## Shared adversarial catalogue
 
-The shared catalogue is `fixtures/heat/adversarial.json` and is consumed by
-both Python and Rust tests. Every mutated payload must be re-digested before
-verification so the tests isolate numerical rejection rather than stale hashes.
+The shared catalogue is `fixtures/heat/adversarial.json`. Python and Rust now
+iterate the same nine catalogue entries, apply each declared mutation, recompute
+the payload digest, and assert the expected rejection reason (or strict policy
+rejection). The test suites therefore execute the catalogue rather than merely
+checking its entry count.
 
 | Case | Mutation | Expected rejection |
 |---|---|---|
@@ -38,6 +40,9 @@ verification so the tests isolate numerical rejection rather than stale hashes.
 | bad_boundary | Corrupt a boundary value | Boundary condition |
 | unstable | Increase time step beyond FTCS limit | Stability |
 | grid_spacing | Change `dx` without changing the declared domain | Grid consistency |
+| wrong_diffusivity | Change the verifier-pinned diffusivity | Pinned policy |
+| relaxed_tolerance | Increase the residual tolerance | Pinned policy |
+| relaxed_stability | Increase the stability ceiling | Pinned policy |
 
 ## Cross-language contract
 
@@ -62,5 +67,5 @@ Lean specifies the logical decision boundary. Hashes bind bytes but do not
 prove correctness, provenance, or execution. The benchmark is finite-grid and
 scheme-specific, not a continuum heat-equation proof.
 
-Required CI: Python tests, Rust tests, Lean kernel build, Ruff and formatting.
+Both Python and Rust enforce the one-million-stored-point resource cap. Required CI: Python tests, Rust tests, Lean kernel build, Ruff and formatting.
 Do not integrate with CAL before independent numerical and security review.
