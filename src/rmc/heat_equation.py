@@ -24,6 +24,15 @@ def canonical(value: Any) -> str:
     check(value)
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
 
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key: {key}")
+        result[key] = value
+    return result
+
+
 def _digest(p: Mapping[str, Any]) -> str:
     return hashlib.sha256(canonical({k:v for k,v in p.items() if k != "payload_sha256"}).encode()).hexdigest()
 
@@ -56,7 +65,7 @@ def build_heat_payload(values: list[list[float]], artifacts: Mapping[str, bytes]
     return p
 
 def verify_heat_payload(payload: Mapping[str, Any] | str, artifacts: Mapping[str, bytes]) -> tuple[bool, tuple[str,...]]:
-    if isinstance(payload,str): payload=json.loads(payload)
+    if isinstance(payload,str): payload=json.loads(payload, object_pairs_hook=_unique_object)
     if not isinstance(payload,dict) or set(payload)!=TOP_KEYS: raise ValueError("payload key set mismatch")
     if payload["schema_version"]!=1 or isinstance(payload["schema_version"],bool): raise ValueError("unsupported schema")
     if payload["payload_sha256"]!=_digest(payload): raise ValueError("payload digest mismatch")
