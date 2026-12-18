@@ -36,16 +36,30 @@ The Lean theorem proves the Boolean eight-gate decision relation. It does not de
 ### A-06 — canonical JSON edge cases need a conformance suite
 Python's JSON parser and Rust's serde parser need shared tests for duplicate object keys, integer boundaries, Unicode escaping, negative zero, malformed decimal strings, and non-finite decimal text. Reject ambiguous encodings rather than allowing parser-specific interpretations.
 
-### A-07 — independent implementation review outstanding
+
+### A-07 — canonical JSON integer and Unicode parity
+- **Severity:** high (cross-language interpretation and resource safety)
+- **Finding:** Python accepts arbitrary-precision JSON integers, while Rust's JSON number representation is bounded; the Rust grid parser also used an unchecked `u64 as usize` cast.
+- **Correction:** Python now enforces the interoperable signed-i64/unsigned-u64 integer range, rejects the negative-zero integer token, and uses a strict integer parser. Rust grid conversion now uses `usize::try_from`. A shared fixture covers escaped Unicode, the i64 minimum, u64 maximum, negative zero, and u64 overflow; both test suites consume the same vectors.
+- **Status:** implemented; latest CI pending. Negative-zero behavior must be confirmed by the shared Rust test.
+
+### A-08 — decimal-string grammar parity remains incomplete
+- **Severity:** medium (parser consistency)
+- **Finding:** decimal strings are parsed by Python `float` and Rust `f64::from_str`; accepted lexical forms may differ even when both reject non-finite results.
+- **Required correction:** define a single decimal-string grammar and test malformed, whitespace-padded, signed, exponent, and non-finite forms against shared fixtures.
+- **Status:** open.
+
+### A-09 — independent implementation review outstanding
+
 A reviewer should derive the FTCS stencil and stability condition independently, inspect both implementations, and test malformed inputs, arithmetic overflow, policy substitution, and artifact binding failures. CI success is not a substitute for this review.
 
 ## Required exit criteria
 
 - [x] Golden reference payload consumed by Python and Rust; exact digest asserted.
 - [x] Duplicate-key rejection enforced in Python and Rust for both RMC-04 evidence and RMC-05 heat payloads.
-- [ ] Extend golden-payload conformance with Unicode, integer-boundary, negative-zero and malformed-decimal vectors.
+- [x] Add shared Unicode and integer-boundary canonical JSON vectors; negative-zero and overflow rejection are under CI verification.\n- [ ] Add malformed-decimal and decimal-grammar conformance vectors.
 - [ ] Shared adversarial vectors executed by both language test suites.
-- [ ] Canonical JSON conformance vectors pass identically in Python and Rust.
+- [ ] Canonical JSON conformance vectors pass identically in Python and Rust (latest CI pending).
 - [ ] Rust numerical implementation reviewed independently.
 - [ ] Python/Rust reason-code mapping reviewed.
 - [ ] Lean gate contract reviewed and its boundary documented.
