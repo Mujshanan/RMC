@@ -7,11 +7,11 @@ from pathlib import Path
 import pytest
 
 from rmc.heat_equation import (
-    build_heat_payload,
-    canonical,
+    _parse_decimal,
     _strict_integer,
     _unique_object,
-    _parse_decimal,
+    build_heat_payload,
+    canonical,
     solve_heat_equation,
     verify_heat_payload,
 )
