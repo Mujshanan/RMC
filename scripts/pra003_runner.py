@@ -40,10 +40,15 @@ def host_diagnostics() -> dict[str, object]:
         "cgroup_cpu_max": read("/sys/fs/cgroup/cpu.max"),
         "cgroup_pids_max": read("/sys/fs/cgroup/pids.max"),
         "cgroup_pids_current": read("/sys/fs/cgroup/pids.current"),
+        "cgroup_pids_events": read("/sys/fs/cgroup/pids.events"),
         "cgroup_memory_max": read("/sys/fs/cgroup/memory.max"),
         "cgroup_memory_current": read("/sys/fs/cgroup/memory.current"),
+        "cgroup_cpuset_cpus": read("/sys/fs/cgroup/cpuset.cpus.effective"),
         "proc_meminfo": read("/proc/meminfo"),
+        "proc_self_status": read("/proc/self/status"),
         "rlimit_nproc": list(resource.getrlimit(resource.RLIMIT_NPROC)),
+        "rlimit_as": list(resource.getrlimit(resource.RLIMIT_AS)),
+        "rlimit_stack": list(resource.getrlimit(resource.RLIMIT_STACK)),
     }
 
 
@@ -190,6 +195,12 @@ def main() -> int:
 
     cmd = command()
     toolchain = identity(cmd)
+    # Diagnostic-only first pass: report host limits before applying child rlimits.
+    # No execution budget or isolation setting is changed by this instrumentation.
+    print("PRA-003 HOST DIAGNOSTICS: " + json.dumps(host_diagnostics(), sort_keys=True),
+          flush=True)
+    print("PRA-003 LEAN RUNTIME ENV: " + json.dumps(LEAN_RUNTIME_ENV, sort_keys=True),
+          flush=True)
     rows = [run_case(c, cmd, args.timeout, args.cpu_seconds,
                      args.memory_mib * 1024 * 1024, LEAN_RUNTIME_ENV)
             for c in CASES]
