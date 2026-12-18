@@ -41,13 +41,13 @@ Python's JSON parser and Rust's serde parser need shared tests for duplicate obj
 - **Severity:** high (cross-language interpretation and resource safety)
 - **Finding:** Python accepts arbitrary-precision JSON integers, while Rust's JSON number representation is bounded; the Rust grid parser also used an unchecked `u64 as usize` cast.
 - **Correction:** Python now enforces the interoperable signed-i64/unsigned-u64 integer range, rejects the negative-zero integer token, and uses a strict integer parser. Rust grid conversion now uses `usize::try_from`. A shared fixture covers escaped Unicode, the i64 minimum, u64 maximum, negative zero, and u64 overflow; both test suites consume the same vectors.
-- **Status:** implemented; latest CI pending. Negative-zero behavior must be confirmed by the shared Rust test.
+- **Status:** implemented; Python and Rust shared-vector tests passed on the corrected branch workflows (#50260709329 and #50260709117). The Rust negative-zero vector is exercised by `executes_shared_canonical_json_vectors`.
 
 ### A-08 — decimal-string grammar parity remains incomplete
 - **Severity:** medium (parser consistency)
 - **Finding:** decimal strings are parsed by Python `float` and Rust `f64::from_str`; accepted lexical forms may differ even when both reject non-finite results.
 - **Correction:** both implementations now enforce the same ASCII decimal grammar: optional leading minus, canonical integer part, optional fractional part with digits, and optional exponent. Both reject leading plus, whitespace, leading zeros, incomplete fractions/exponents, non-finite tokens, and separators. Shared vectors are consumed by Python and Rust tests.
-- **Status:** implemented; latest CI pending.
+- **Status:** implemented; Python and Rust decimal grammar vector tests passed on the corrected branch workflows (#50260709329 and #50260709117).
 
 ### A-09 — independent implementation review outstanding
 
@@ -57,9 +57,9 @@ A reviewer should derive the FTCS stencil and stability condition independently,
 
 - [x] Golden reference payload consumed by Python and Rust; exact digest asserted.
 - [x] Duplicate-key rejection enforced in Python and Rust for both RMC-04 evidence and RMC-05 heat payloads.
-- [x] Add shared Unicode and integer-boundary canonical JSON vectors; negative-zero and overflow rejection are under CI verification.\n- [x] Add shared malformed-decimal and decimal-grammar conformance vectors; latest CI pending.
+- [x] Add shared Unicode and integer-boundary canonical JSON vectors; negative-zero and overflow rejection passed in Python and Rust CI (#50260709329, #50260709117).\n- [x] Add shared malformed-decimal and decimal-grammar conformance vectors; Python and Rust CI passed (#50260709329, #50260709117).
 - [x] Shared adversarial vectors executed by both language test suites.
-- [ ] Canonical JSON and decimal-string conformance vectors pass identically in Python and Rust (latest CI pending).
+- [x] Canonical JSON and decimal-string conformance vectors pass in both Python and Rust on the observed corrected commit (CI runs #50260709329 and #50260709117).
 - [ ] Rust numerical implementation reviewed independently.
 - [ ] Python/Rust reason-code mapping reviewed.
 - [ ] Lean gate contract reviewed and its boundary documented.
