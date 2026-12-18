@@ -114,3 +114,8 @@ def test_python_verifier_enforces_grid_resource_cap():
     resign(payload)
     with pytest.raises(ValueError, match="invalid or oversized grid"):
         verify_heat_payload(payload, ART)
+
+def test_duplicate_json_keys_are_rejected():
+    raw = '{"schema_version":1,"schema_version":1}'
+    with pytest.raises(ValueError, match="duplicate JSON key"):
+        verify_heat_payload(raw, ART)
