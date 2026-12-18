@@ -4,6 +4,10 @@ Last updated: 2026-12-18
 Workspace: Mujshanan/RMC
 Branch: docs/vdc-ecosystem-foundation
 
+## Progress dashboard
+
+See [`docs/architecture/progress.md`](docs/architecture/progress.md) for weighted estimates, step-level exit criteria, and the update policy. Current planning estimate: **14%**; this is not a verified implementation metric.
+
 ## Current architecture decision
 
 - [x] Keep VDC as the shared certificate court/admission protocol.
