@@ -42,7 +42,8 @@ A reviewer should derive the FTCS stencil and stability condition independently,
 ## Required exit criteria
 
 - [x] Golden reference payload consumed by Python and Rust; exact digest asserted.
-- [ ] Extend golden-payload conformance with Unicode, duplicate-key rejection, integer-boundary and negative-zero vectors.
+- [x] Duplicate-key rejection enforced in Python and Rust for both RMC-04 evidence and RMC-05 heat payloads.
+- [ ] Extend golden-payload conformance with Unicode, integer-boundary, negative-zero and malformed-decimal vectors.
 - [ ] Shared adversarial vectors executed by both language test suites.
 - [ ] Canonical JSON conformance vectors pass identically in Python and Rust.
 - [ ] Rust numerical implementation reviewed independently.
