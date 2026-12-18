@@ -8,6 +8,8 @@ import pytest
 from rmc.heat_equation import (
     build_heat_payload,
     canonical,
+    _strict_integer,
+    _unique_object,
     solve_heat_equation,
     verify_heat_payload,
 )
@@ -136,3 +138,23 @@ def test_strict_json_parser_rejects_integer_outside_u64():
     raw = '{"schema_version":18446744073709551616}'
     with pytest.raises(ValueError, match="interoperable i64/u64 range"):
         verify_heat_payload(raw, ART)
+
+
+def test_shared_canonical_json_conformance_vectors():
+    vectors = json.loads((FIX / "canonical_vectors.json").read_text())
+    assert vectors["schema_version"] == 1
+    for vector in vectors["vectors"]:
+        if vector["valid"]:
+            parsed = json.loads(
+                vector["raw"],
+                object_pairs_hook=_unique_object,
+                parse_int=_strict_integer,
+            )
+            assert canonical(parsed) == vector["canonical"], vector["id"]
+        else:
+            with pytest.raises(ValueError):
+                json.loads(
+                    vector["raw"],
+                    object_pairs_hook=_unique_object,
+                    parse_int=_strict_integer,
+                )
