@@ -515,6 +515,14 @@ mod tests {
         let changed = PASS.replace("\"probe_count\":4", "\"probe_count\":4.0");
         assert!(verify_payload(&changed, &ARTIFACTS).is_err());
     }
+
+    #[test]
+    fn rejects_duplicate_json_keys() {
+        let duplicate = r#"{"schema_version":1,"schema_version":1}"#;
+        assert!(verify_payload(duplicate, &ARTIFACTS)
+            .unwrap_err()
+            .contains("duplicate JSON key"));
+    }
 }
 
 #[rustfmt::skip]
