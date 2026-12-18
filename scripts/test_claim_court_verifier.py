@@ -7,6 +7,7 @@ from scripts.claim_court_verifier import (
     decide, evaluate_comparator_reports, load_comparator_bundle,
     parse_json_no_duplicates, classify_resource_profile, verify_attestation, run,
 )
+from scripts.create_comparator_binding import create_binding
 
 KERNELS={"Lean default","Lean paranoid","con-leche","con-ron","lean4lean","nanoda"}
 def stage(j): return {"judgement":j,"output":{"str":{"string":""}}}
@@ -44,7 +45,8 @@ class ClaimCourtTests(unittest.TestCase):
             with tarfile.open(path,"w:gz") as t:
                 for k,v in docs().items():
                     raw=json.dumps(v).encode(); info=tarfile.TarInfo(f"artifacts/comparator-{k}.json"); info.size=len(raw); t.addfile(info,io.BytesIO(raw))
-            result,loaded=load_comparator_bundle(path); self.assertEqual(result["positive"],ComparatorResult.PROOF_ACCEPTED); self.assertEqual(set(loaded),set(docs()))
+                raw=json.dumps({"schema":"claim-court-comparator-binding/v1"}).encode(); info=tarfile.TarInfo("artifacts/comparator-binding.json"); info.size=len(raw); t.addfile(info,io.BytesIO(raw))
+            result,loaded=load_comparator_bundle(path); self.assertEqual(result["positive"],ComparatorResult.PROOF_ACCEPTED); self.assertIn("_binding",loaded); self.assertEqual(set(loaded["_reports"]),set(docs()))
     def test_current_pra_measurements_remain_incomplete(self):
         d={"envelope":{"limits":{"wall_seconds":60,"cpu_seconds":55,"memory_bytes":2**31},"cases":[{"seconds":.2,"timed_out":False}]}}
         self.assertIs(classify_resource_profile(d),ResourceResult.INCOMPLETE)
@@ -60,14 +62,42 @@ class ClaimCourtTests(unittest.TestCase):
     def test_current_integration_stays_unknown(self):
         d=docs()
         with tempfile.TemporaryDirectory() as td:
-            root=Path(td); (root/"PRAComparator").mkdir(); (root/"PRAComparator/Challenge.lean").write_text("theorem pra_target : True := by sorry")
+            root=Path(td)
+            (root/"PRAComparator").mkdir()
+            (root/"PRAComparator/Challenge.lean").write_text("theorem pra_target : True := by sorry")
+            (root/"PRAComparator/Solution.lean").write_text("theorem pra_target : True := by trivial")
+            (root/"comparator.json").write_text(json.dumps({"challenge_module":"PRAComparator.Challenge","solution_module":"PRAComparator.Solution","theorem_names":["pra_target"],"permitted_axioms":["propext","Quot.sound","Classical.choice"]}))
+            (root/"lake-manifest.json").write_text("{}")
+            (root/"lean-toolchain").write_text("leanprover/lean4:v4.37.0")
+            (root/"artifacts").mkdir()
+            for k,v in d.items(): (root/"artifacts"/f"comparator-{k}.json").write_text(json.dumps(v))
+            binding=create_binding(root,"Mujshanan/RMC","a"*40)
             bundle=root/"r.tar.gz"
             with tarfile.open(bundle,"w:gz") as t:
                 for k,v in d.items():
                     raw=json.dumps(v).encode(); info=tarfile.TarInfo(f"artifacts/comparator-{k}.json"); info.size=len(raw); t.addfile(info,io.BytesIO(raw))
+                raw=json.dumps(binding).encode(); info=tarfile.TarInfo("artifacts/comparator-binding.json"); info.size=len(raw); t.addfile(info,io.BytesIO(raw))
             pra=root/"pra.json"; pra.write_text(json.dumps({"envelope":{"repository":"Mujshanan/RMC","commit":"a"*40,"limits":{"wall_seconds":60,"cpu_seconds":55,"memory_bytes":2**31},"cases":[{"seconds":.2,"timed_out":False}]}}))
             args=Namespace(repo_root=root,comparator_bundle=bundle,pra_evidence=pra,repository="Mujshanan/RMC",commit="a"*40,source_ref="refs/heads/feat/rmc-pra-003-isolation-provenance",pra_signer_workflow=".github/workflows/pra-isolated-provenance.yml",comparator_signer_workflow=".github/workflows/pra-comparator.yml")
             with patch("scripts.claim_court_verifier.verify_pra_document",return_value=[]),patch("scripts.claim_court_verifier.verify_attestation",return_value=Check.VALID): report=run(args)
-        self.assertEqual(report["decision"]["verdict"],"UNKNOWN"); self.assertEqual(report["acceptance_conditions"]["C2_exact_claim_identity"],"INCOMPLETE"); self.assertEqual(report["acceptance_conditions"]["C5_independent_replay"],"NOT_RUN"); self.assertEqual(report["acceptance_conditions"]["C6_resource_bound_compliance"],"INCOMPLETE")
+        self.assertEqual(report["decision"]["verdict"],"UNKNOWN")
+        self.assertEqual(report["acceptance_conditions"]["C2_exact_claim_identity"],"VALID")
+        self.assertEqual(report["acceptance_conditions"]["C5_independent_replay"],"NOT_RUN")
+        self.assertEqual(report["acceptance_conditions"]["C6_resource_bound_compliance"],"INCOMPLETE")
+
+    def test_exact_byte_binding_detects_statement_swap(self):
+        d=docs()
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td); (root/"PRAComparator").mkdir()
+            (root/"PRAComparator/Challenge.lean").write_text("theorem pra_target : True := by sorry")
+            (root/"PRAComparator/Solution.lean").write_text("theorem pra_target : True := by trivial")
+            (root/"comparator.json").write_text("{}"); (root/"lake-manifest.json").write_text("{}"); (root/"lean-toolchain").write_text("leanprover/lean4:v4.37.0")
+            (root/"artifacts").mkdir()
+            for k,v in d.items(): (root/"artifacts"/f"comparator-{k}.json").write_text(json.dumps(v))
+            binding=create_binding(root,"Mujshanan/RMC","a"*40)
+            from scripts.claim_court_verifier import check_claim_binding
+            loaded={"_binding":binding,"_reports":d}
+            (root/"PRAComparator/Challenge.lean").write_text("theorem pra_target : False := by sorry")
+            self.assertIs(check_claim_binding(root,loaded,Path("bundle"),"Mujshanan/RMC","a"*40),Check.INVALID)
 
 if __name__=="__main__": unittest.main(verbosity=2)
