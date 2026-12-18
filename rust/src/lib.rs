@@ -546,7 +546,7 @@ fn canon(v:&Value,o:&mut String)->Result<(),String>{match v{
 }Ok(())}
 fn keys(v:&Value,ks:&[&str],name:&str)->Result<(),String>{let m=v.as_object().ok_or(format!("{name} not object"))?;let a:BTreeSet<_>=m.keys().map(String::as_str).collect();let e:BTreeSet<_>=ks.iter().copied().collect();if a!=e{return Err(format!("{name} key mismatch"))}Ok(())}
 fn num(v:&Value,k:&str,p:&str)->Result<f64,String>{let s=v.get(k).and_then(Value::as_str).ok_or(format!("{p}.{k} not decimal string"))?;let x=s.parse::<f64>().map_err(|_|format!("{p}.{k} invalid"))?;if !x.is_finite(){return Err(format!("{p}.{k} nonfinite"))}Ok(x)}
-fn int(v:&Value,k:&str,p:&str)->Result<usize,String>{v.get(k).and_then(Value::as_u64).map(|x|x as usize).ok_or(format!("{p}.{k} not integer"))}
+fn int(v:&Value,k:&str,p:&str)->Result<usize,String>{v.get(k).and_then(Value::as_u64).and_then(|x| usize::try_from(x).ok()).ok_or(format!("{p}.{k} not representable integer"))}
 pub fn verify_heat_payload(input:&str,a:&HeatArtifacts<'_>)->Result<HeatVerification,String>{
  let mut deserializer=serde_json::Deserializer::from_str(input);
  let p=StrictValue::deserialize(&mut deserializer).map_err(|e|e.to_string())?.0;
