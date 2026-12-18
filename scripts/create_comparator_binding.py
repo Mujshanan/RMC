@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Create the exact-byte manifest for a completed Lean Comparator run."""
+"""Create the exact-byte manifest for all Lean Comparator pilot cases."""
 from __future__ import annotations
 import argparse, hashlib, json
 from pathlib import Path
 
-CASES=("positive","axiom","mismatch")
-INVOCATION=["lake","comparator","--config=comparator.json","--paranoid","--json"]
+CASES={"positive":"comparator.json","axiom":"comparator-axiom.json","mismatch":"comparator-mismatch.json"}
+INVOCATION=["lake","comparator","--paranoid","--json"]
 
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -18,27 +18,35 @@ def module_path(root: Path, module: str) -> Path:
     return path
 
 def create_binding(root: Path, repository: str, commit: str) -> dict:
-    config=json.loads((root/"comparator.json").read_text(encoding="utf-8"))
-    challenge=config.get("challenge_module")
-    solution=config.get("solution_module")
-    if not isinstance(challenge,str) or not isinstance(solution,str):
-        raise ValueError("Comparator config must identify challenge and solution modules")
-    report_hashes={}
-    for case in CASES:
-        report=root/"artifacts"/f"comparator-{case}.json"
-        report_hashes[case]=sha256(report)
+    configs={}; report_docs={}; report_hashes={}
+    for case,filename in CASES.items():
+        config_path=root/filename
+        report_path=root/"artifacts"/f"comparator-{case}.json"
+        config=json.loads(config_path.read_text(encoding="utf-8"))
+        report=json.loads(report_path.read_text(encoding="utf-8"))
+        report_config=report.get("report",{}).get("config",{})
+        for key in ("challenge_module","solution_module","theorem_names","permitted_axioms"):
+            if config.get(key)!=report_config.get(key):
+                raise ValueError(f"{case}: report configuration does not match {filename} field {key}")
+        configs[case]=config
+        report_docs[case]=report
+        report_hashes[case]=sha256(report_path)
+    challenge_modules={case:configs[case]["challenge_module"] for case in CASES}
+    if len(set(challenge_modules.values()))!=1:
+        raise ValueError("Comparator cases do not share one exact challenge module")
+    solution_modules={case:configs[case]["solution_module"] for case in CASES}
     return {
         "schema":"claim-court-comparator-binding/v1",
         "repository":repository,
         "commit":commit,
-        "challenge_module":challenge,
-        "challenge_sha256":sha256(module_path(root,challenge)),
-        "solution_module":solution,
-        "solution_sha256":sha256(module_path(root,solution)),
-        "comparator_config_sha256":sha256(root/"comparator.json"),
+        "challenge_module":challenge_modules["positive"],
+        "challenge_sha256":sha256(module_path(root,challenge_modules["positive"])),
+        "solution_modules":solution_modules,
+        "solution_sha256":{case:sha256(module_path(root,module)) for case,module in solution_modules.items()},
+        "comparator_config_sha256":{case:sha256(root/filename) for case,filename in CASES.items()},
         "lake_manifest_sha256":sha256(root/"lake-manifest.json"),
         "lean_toolchain_sha256":sha256(root/"lean-toolchain"),
-        "invocation":INVOCATION,
+        "invocation":{case:INVOCATION[:2]+[f"--config={filename}"]+INVOCATION[2:] for case,filename in CASES.items()},
         "report_sha256":report_hashes,
     }
 
