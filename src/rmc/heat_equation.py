@@ -5,11 +5,24 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 from collections.abc import Mapping
 from typing import Any
 
 ARTIFACT_NAMES = ("solver", "contract", "config", "environment")
 TOP_KEYS = {"schema_version", "physics", "grid", "solution", "bindings", "complete", "payload_sha256"}
+
+_DECIMAL_PATTERN = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\\Z")
+
+
+def _parse_decimal(value: str) -> float:
+    if not isinstance(value, str) or not _DECIMAL_PATTERN.fullmatch(value):
+        raise ValueError("invalid decimal string grammar")
+    parsed = float(value)
+    if not math.isfinite(parsed):
+        raise ValueError("decimal string must be finite")
+    return parsed
+
 
 def canonical(value: Any) -> str:
     def check(x: Any) -> None:
@@ -92,13 +105,13 @@ def verify_heat_payload(payload: Mapping[str, Any] | str, artifacts: Mapping[str
     nx,nt=g["nx"],g["nt"]
     if not isinstance(nx,int) or isinstance(nx,bool) or not isinstance(nt,int) or isinstance(nt,bool) or nx<2 or nt<1 or (nx+1)*(nt+1)>1_000_000: raise ValueError("invalid or oversized grid")
     if any(not isinstance(value, str) for value in ph.values()): raise ValueError("physics values must be decimal strings")
-    alpha,dx,dt,rt,it,bt,gt,mr=(float(ph[k]) for k in ("alpha","dx","dt","residual_tolerance","initial_tolerance","boundary_tolerance","grid_tolerance","max_stability_number"))
+    alpha,dx,dt,rt,it,bt,gt,mr=(_parse_decimal(ph[k]) for k in ("alpha","dx","dt","residual_tolerance","initial_tolerance","boundary_tolerance","grid_tolerance","max_stability_number"))
     if not all(math.isfinite(x) for x in (alpha,dx,dt,rt,it,bt,gt,mr)) or min(alpha,dx,dt)<=0 or min(rt,it,bt,gt,mr)<0: raise ValueError("invalid numeric contract")
     if (alpha, rt, it, bt, gt, mr) != (0.1, 1e-12, 1e-10, 1e-12, 1e-12, 0.5):
         raise ValueError("payload differs from verifier-pinned heat policy")
     if not isinstance(rows,list) or len(rows)!=nt+1 or any(not isinstance(row,list) or len(row)!=nx+1 for row in rows): raise ValueError("solution shape mismatch")
     if any(not isinstance(x, str) for row in rows for x in row): raise ValueError("solution values must be decimal strings")
-    u=[[float(x) for x in row] for row in rows]
+    u=[[_parse_decimal(x) for x in row] for row in rows]
     if any(not math.isfinite(x) for row in u for x in row): raise ValueError("non-finite solution")
     r=alpha*dt/(dx*dx)
     if abs(dx-1.0/nx)>gt: reasons.append("grid_spacing_mismatch")
