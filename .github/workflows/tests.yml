@@ -15,4 +15,5 @@ jobs:
           python-version: "3.11"
       - run: python -m pip install -e ".[dev]"
       - run: pytest
+      - run: python -m unittest scripts.test_pra_adversarial -v
       - run: ruff check .
