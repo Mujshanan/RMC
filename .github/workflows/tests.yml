@@ -16,4 +16,5 @@ jobs:
       - run: python -m pip install -e ".[dev]"
       - run: pytest
       - run: python -m unittest scripts.test_pra_adversarial -v
+      - run: python -m unittest scripts.test_pra004_envelope scripts.test_pra004_run_policy -v
       - run: ruff check .
