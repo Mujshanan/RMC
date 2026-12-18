@@ -516,6 +516,8 @@ mod tests {
 #[rustfmt::skip]
 mod heat_equation {
 
+use super::StrictValue;
+use serde::Deserialize;
 use serde_json::Value;
 use sha2::{Digest,Sha256};
 use std::collections::BTreeSet;
