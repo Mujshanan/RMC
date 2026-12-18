@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "cases": [
+    {"id":"wrong_sign","mutation":"reverse_diffusion_update","expected_reason":"discrete_pde_residual_exceeded"},
+    {"id":"wrong_scale","mutation":"scale_solution_by_1_1","expected_reason":"initial_condition_mismatch"},
+    {"id":"bad_initial","mutation":"corrupt_initial_interior_value","expected_reason":"initial_condition_mismatch"},
+    {"id":"bad_boundary","mutation":"corrupt_boundary_value","expected_reason":"boundary_condition_mismatch"},
+    {"id":"unstable","mutation":"increase_dt_above_ftcs_limit","expected_reason":"stability_limit_exceeded"},
+    {"id":"grid_spacing","mutation":"change_dx_without_changing_domain","expected_reason":"grid_spacing_mismatch"},
+    {"id":"wrong_diffusivity","mutation":"change_alpha_from_pinned_policy","expected_reason":"policy_rejection"},
+    {"id":"relaxed_tolerance","mutation":"increase_residual_tolerance","expected_reason":"policy_rejection"},
+    {"id":"relaxed_stability","mutation":"increase_stability_limit","expected_reason":"policy_rejection"}
+  ]
+}

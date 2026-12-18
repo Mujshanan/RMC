@@ -92,3 +92,8 @@ def test_wrong_artifact_bytes_abstain() -> None:
     )
     assert not result.accepted
     assert "artifact_binding_mismatch:solver" in result.reasons
+
+def test_duplicate_json_keys_are_rejected() -> None:
+    raw = '{"schema_version":1,"schema_version":1}'
+    with pytest.raises(EvidencePayloadError, match="duplicate JSON key"):
+        verify_evidence_payload(raw, ARTIFACTS)

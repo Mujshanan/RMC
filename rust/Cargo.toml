@@ -6,6 +6,7 @@ license = "MIT"
 description = "Hash-bound runtime verifier for RMC certificate evidence"
 
 [dependencies]
+serde = "1"
 serde_json = "1"
 sha2 = "0.10"
 

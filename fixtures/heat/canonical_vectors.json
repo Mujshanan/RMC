@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "vectors": [
+    {
+      "id": "unicode-escaped",
+      "raw": "{\"z\":\"caf\\u00e9\",\"a\":\"雪\"}",
+      "canonical": "{\"a\":\"雪\",\"z\":\"café\"}",
+      "valid": true
+    },
+    {
+      "id": "i64-min",
+      "raw": "{\"n\":-9223372036854775808}",
+      "canonical": "{\"n\":-9223372036854775808}",
+      "valid": true
+    },
+    {
+      "id": "u64-max",
+      "raw": "{\"n\":18446744073709551615}",
+      "canonical": "{\"n\":18446744073709551615}",
+      "valid": true
+    },
+    {
+      "id": "negative-zero",
+      "raw": "{\"n\":-0}",
+      "valid": false
+    },
+    {
+      "id": "u64-overflow",
+      "raw": "{\"n\":18446744073709551616}",
+      "valid": false
+    }
+  ]
+}

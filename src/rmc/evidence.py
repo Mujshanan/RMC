@@ -49,6 +49,15 @@ def sha256_hex(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise EvidencePayloadError(f"duplicate JSON key: {key}")
+        result[key] = value
+    return result
+
+
 def _canonical_json(value: Any) -> str:
     """Canonical JSON subset: sorted keys, compact UTF-8, no floating JSON numbers."""
 
@@ -206,7 +215,7 @@ def verify_evidence_payload(
     """Verify payload schema, digest, bindings, and numerical gates independently."""
     if isinstance(payload, str):
         try:
-            decoded = json.loads(payload)
+            decoded = json.loads(payload, object_pairs_hook=_unique_object)
         except json.JSONDecodeError as exc:
             raise EvidencePayloadError("payload is not valid JSON") from exc
         payload = decoded
