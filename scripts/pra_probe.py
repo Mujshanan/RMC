@@ -163,7 +163,13 @@ def validate_results(rows: object) -> list[str]:
         if row.get("got") not in VALID_VERDICTS:
             errors.append(f"row {index}: invalid actual verdict")
         seconds = row.get("seconds")
-        if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not math.isfinite(seconds) or seconds < 0:
+        invalid_seconds = (
+            isinstance(seconds, bool)
+            or not isinstance(seconds, (int, float))
+            or not math.isfinite(seconds)
+            or seconds < 0
+        )
+        if invalid_seconds:
             errors.append(f"row {index}: invalid elapsed time")
         if not isinstance(row.get("detail"), str):
             errors.append(f"row {index}: detail must be text")
