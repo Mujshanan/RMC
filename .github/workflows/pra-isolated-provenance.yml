@@ -22,7 +22,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Diagnose golden proof fixture in a fresh isolated process
+        env:
+          PRA003_CASE_ID: golden-01
+        run: python -m scripts.pra003_isolated_case
       - name: Diagnose axiom-leak fixture in a fresh isolated process
+        continue-on-error: true
+        env:
+          PRA003_CASE_ID: axiom-leak
         run: python -m scripts.pra003_isolated_case
       - name: Run isolated Lean probe and emit canonical evidence
         run: |
