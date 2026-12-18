@@ -1,9 +1,99 @@
 //! Independent verifier for hash-bound RMC certificate evidence.
 //! It validates supplied finite-probe evidence; it does not prove continuum PDE correctness.
 
-use serde_json::Value;
+use serde::de::{self, MapAccess, SeqAccess, Visitor};
+use serde::{Deserialize, Deserializer};
+use serde_json::{Map, Number, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
+
+struct StrictValue(Value);
+
+impl<'de> Deserialize<'de> for StrictValue {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        struct StrictValueVisitor;
+
+        impl<'de> Visitor<'de> for StrictValueVisitor {
+            type Value = StrictValue;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                formatter.write_str("a JSON value without duplicate object keys")
+            }
+
+            fn visit_bool<E>(self, value: bool) -> Result<Self::Value, E> {
+                Ok(StrictValue(Value::Bool(value)))
+            }
+
+            fn visit_i64<E>(self, value: i64) -> Result<Self::Value, E> {
+                Ok(StrictValue(Value::Number(Number::from(value))))
+            }
+
+            fn visit_u64<E>(self, value: u64) -> Result<Self::Value, E> {
+                Ok(StrictValue(Value::Number(Number::from(value))))
+            }
+
+            fn visit_f64<E>(self, value: f64) -> Result<Self::Value, E>
+            where
+                E: de::Error,
+            {
+                Number::from_f64(value)
+                    .map(|number| StrictValue(Value::Number(number)))
+                    .ok_or_else(|| E::custom("non-finite JSON number"))
+            }
+
+            fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
+            where
+                E: de::Error,
+            {
+                Ok(StrictValue(Value::String(value.to_owned())))
+            }
+
+            fn visit_string<E>(self, value: String) -> Result<Self::Value, E> {
+                Ok(StrictValue(Value::String(value)))
+            }
+
+            fn visit_none<E>(self) -> Result<Self::Value, E> {
+                Ok(StrictValue(Value::Null))
+            }
+
+            fn visit_unit<E>(self) -> Result<Self::Value, E> {
+                Ok(StrictValue(Value::Null))
+            }
+
+            fn visit_seq<A>(self, mut sequence: A) -> Result<Self::Value, A::Error>
+            where
+                A: SeqAccess<'de>,
+            {
+                let mut values = Vec::new();
+                while let Some(value) = sequence.next_element::<StrictValue>()? {
+                    values.push(value.0);
+                }
+                Ok(StrictValue(Value::Array(values)))
+            }
+
+            fn visit_map<A>(self, mut object: A) -> Result<Self::Value, A::Error>
+            where
+                A: MapAccess<'de>,
+            {
+                let mut values = Map::new();
+                while let Some(key) = object.next_key::<String>()? {
+                    if values.contains_key(&key) {
+                        return Err(de::Error::custom(format!("duplicate JSON key: {key}")));
+                    }
+                    let value = object.next_value::<StrictValue>()?;
+                    values.insert(key, value.0);
+                }
+                Ok(StrictValue(Value::Object(values)))
+            }
+        }
+
+        deserializer.deserialize_any(StrictValueVisitor)
+    }
+}
+
 
 #[derive(Clone, Copy, Debug)]
 pub struct ArtifactBytes<'a> {
@@ -444,7 +534,9 @@ fn keys(v:&Value,ks:&[&str],name:&str)->Result<(),String>{let m=v.as_object().ok
 fn num(v:&Value,k:&str,p:&str)->Result<f64,String>{let s=v.get(k).and_then(Value::as_str).ok_or(format!("{p}.{k} not decimal string"))?;let x=s.parse::<f64>().map_err(|_|format!("{p}.{k} invalid"))?;if !x.is_finite(){return Err(format!("{p}.{k} nonfinite"))}Ok(x)}
 fn int(v:&Value,k:&str,p:&str)->Result<usize,String>{v.get(k).and_then(Value::as_u64).map(|x|x as usize).ok_or(format!("{p}.{k} not integer"))}
 pub fn verify_heat_payload(input:&str,a:&HeatArtifacts<'_>)->Result<HeatVerification,String>{
- let p:Value=serde_json::from_str(input).map_err(|e|e.to_string())?;
+ let mut deserializer=serde_json::Deserializer::from_str(input);
+ let p=StrictValue::deserialize(&mut deserializer).map_err(|e|e.to_string())?.0;
+ deserializer.end().map_err(|e|e.to_string())?;
  keys(&p,&["schema_version","physics","grid","solution","bindings","complete","payload_sha256"],"payload")?;
  if int(&p,"schema_version","payload")?!=1{return Err("unsupported schema".into())}
  let digest=p["payload_sha256"].as_str().ok_or("digest missing")?;
@@ -486,6 +578,7 @@ mod heat_tests {
   let mut s=String::new();super::canon(&p,&mut s).unwrap();p["payload_sha256"]=serde_json::Value::String(super::sha(s.as_bytes()));p.to_string()
  }
  fn resign(p:&mut serde_json::Value){p.as_object_mut().unwrap().remove("payload_sha256");let mut s=String::new();super::canon(p,&mut s).unwrap();p["payload_sha256"]=serde_json::Value::String(super::sha(s.as_bytes()));}
+ #[test]fn rejects_duplicate_json_keys(){let raw=r#"{"schema_version":1,"schema_version":1}"#;assert!(verify_heat_payload(raw,&A).unwrap_err().contains("duplicate JSON key"));}
  #[test]fn accepts_reference(){assert!(verify_heat_payload(&payload(),&A).unwrap().accepted)}
  #[test]
  fn accepts_shared_python_golden_payload() {
