@@ -58,6 +58,15 @@ def test_reference_solution_passes():
     assert verify_heat_payload(payload, ART) == (True, ())
 
 
+def test_shared_golden_payload_is_byte_canonical_and_accepted():
+    raw = (FIX / "reference_payload.json").read_text()
+    reference = json.loads(raw)
+    produced = build_heat_payload(solve_heat_equation(), ART)
+    assert canonical(reference) == canonical(produced)
+    assert reference["payload_sha256"] == produced["payload_sha256"]
+    assert verify_heat_payload(reference, ART) == (True, ())
+
+
 def test_every_shared_adversarial_case_is_executed():
     catalogue = json.loads((FIX / "adversarial.json").read_text())
     assert catalogue["schema_version"] == 1
