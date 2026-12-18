@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/resolution-dag-v1.schema.json",
+  "title": "Resolution DAG certificate v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "variables",
+    "clauses",
+    "nodes",
+    "root"
+  ],
+  "properties": {
+    "schema": {
+      "const": "resolution-dag/v1"
+    },
+    "variables": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000
+    },
+    "clauses": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "not": {
+            "const": 0
+          }
+        }
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "clause_index"
+            ],
+            "properties": {
+              "kind": {
+                "const": "input"
+              },
+              "clause_index": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "left",
+              "right",
+              "pivot"
+            ],
+            "properties": {
+              "kind": {
+                "const": "resolve"
+              },
+              "left": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "right": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "pivot": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        ]
+      }
+    },
+    "root": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "$comment": "Cross-field semantic constraints (topological ordering, literal range, canonical resolvent, root emptiness, reachability) are enforced by the trusted checker, not expressible by this schema alone."
+}
