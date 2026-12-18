@@ -50,6 +50,10 @@ jobs:
           run_case comparator-mismatch.json 1 artifacts/comparator-mismatch.json
       - name: Validate Comparator judgments and sandbox reports
         run: python scripts/verify_comparator_reports.py
+      - name: Test Claim Court binding and fail-closed policy
+        run: |
+          python -m py_compile scripts/claim_court_verifier.py scripts/create_comparator_binding.py scripts/verify_comparator_reports.py
+          python -m unittest scripts.test_claim_court_verifier -v
       - name: Bind exact challenge, solution, configuration, toolchain and report bytes
         env:
           REPOSITORY: ${{ github.repository }}
