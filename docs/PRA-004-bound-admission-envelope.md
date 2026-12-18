@@ -1,6 +1,6 @@
 # PRA-004 — Bound Proof-Admission Envelope
 
-Status: P1a implementation added; CI validation pending. P1b–P4 not implemented.
+Status: P1a schema correction in progress; P1b–P4 not implemented.
 
 Date: 2026-12-18
 
@@ -35,9 +35,9 @@ The canonical admission envelope MUST bind:
 
 ### Challenge identity
 - Stable challenge identifier and version.
-- Exact challenge module bytes and SHA-256.
-- Exact solution module bytes and SHA-256.
-- Comparator configuration bytes and SHA-256.
+- Exact challenge bundle bytes and SHA-256. The bundle must include the trusted challenge definition and every transitive source input required to establish its identity.
+- Exact solution bundle bytes and SHA-256, including the positive candidate and every adversarial solution variant exercised by the workflow (currently axiom-injection and statement-mismatch).
+- Exact Comparator configuration bundle bytes and SHA-256, including every configuration used for the positive and adversarial runs.
 - Relevant dependency lock/manifest bytes and SHA-256.
 - The theorem names and permitted-axiom policy.
 
@@ -192,9 +192,12 @@ This protocol does not:
 
 ## 10. Implementation gates
 
-- P1a: define and validate the canonical envelope schema. Initial validator `scripts/pra004_envelope.py` and adversarial unit tests `scripts/test_pra004_envelope.py` now enforce exact schema keys, duplicate-key rejection, canonical envelope digest, pinned verifier-supplied identity fields, and exact supplied-byte SHA-256/size bindings for six artifact roles. This is a structural gate only; it does not verify attestations, Comparator semantics, or replay.
+- P1a: define and validate the canonical envelope schema. Initial validator `scripts/pra004_envelope.py` and adversarial unit tests `scripts/test_pra004_envelope.py` now enforce exact schema keys, duplicate-key rejection, canonical envelope digest, pinned verifier-supplied identity fields, and exact supplied-byte SHA-256/size bindings for six artifact roles. The three Comparator input roles are explicitly bundles, not single-file placeholders; P1a still does not inspect bundle membership. This is a structural gate only; it does not verify attestations, Comparator semantics, or replay.
 - P1b: add a workflow that collects the two existing artifacts and verifies
   their exact subject digests and pinned provenance identities.
+- P1c: define and validate deterministic bundle membership manifests for the
+  challenge, all solution variants, and all Comparator configurations; bind
+  each member path and digest, and reject missing, extra, or duplicate members.
 - P1c: bind both artifacts to the same exact challenge/configuration/solution
   identity; shared commit alone is insufficient.
 - P2: implement independent replay using exact artifact bytes.
