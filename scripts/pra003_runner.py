@@ -19,7 +19,7 @@ from scripts.pra_probe import ALLOWED_AXIOMS, CASES, reported_axioms, source_for
 
 MAX_OUTPUT = 8 * 1024 * 1024
 CAPTURE = 1024 * 1024
-LEAN_RUNTIME_ENV = {"LEAN_NUM_THREADS": "1", "LEAN_STACK_SIZE_KB": "65536"}
+LEAN_RUNTIME_ENV = {"LEAN_NUM_THREADS": "1", "LEAN_STACK_SIZE_KB": "8192"}
 
 
 def host_diagnostics() -> dict[str, object]:
