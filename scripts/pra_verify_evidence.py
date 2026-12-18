@@ -59,8 +59,14 @@ def verify(doc: object) -> list[str]:
         seen.add(cid)
         if row.get("expected") != EXPECTED[cid]:
             errors.append(f"{cid}: expected verdict differs from independent fixture")
-        if row.get("got") not in VERDICTS:
+        actual = row.get("got")
+        if actual not in VERDICTS:
             errors.append(f"{cid}: invalid verdict")
+        elif actual != EXPECTED[cid]:
+            errors.append(
+                f"{cid}: actual verdict {actual!r} differs from trusted expected "
+                f"verdict {EXPECTED[cid]!r}"
+            )
         theorem = row.get("theorem_name")
         src = row.get("source")
         declaration_ok = (
