@@ -119,3 +119,20 @@ def test_duplicate_json_keys_are_rejected():
     raw = '{"schema_version":1,"schema_version":1}'
     with pytest.raises(ValueError, match="duplicate JSON key"):
         verify_heat_payload(raw, ART)
+
+
+def test_canonical_rejects_integer_outside_rust_json_range():
+    with pytest.raises(ValueError, match="interoperable i64/u64 range"):
+        canonical({"n": 2**64})
+
+
+def test_strict_json_parser_rejects_negative_zero_integer():
+    raw = '{"schema_version":-0}'
+    with pytest.raises(ValueError, match="negative-zero"):
+        verify_heat_payload(raw, ART)
+
+
+def test_strict_json_parser_rejects_integer_outside_u64():
+    raw = '{"schema_version":18446744073709551616}'
+    with pytest.raises(ValueError, match="interoperable i64/u64 range"):
+        verify_heat_payload(raw, ART)
