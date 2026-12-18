@@ -25,6 +25,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install scoped lint dependency
+        run: python -m pip install ruff
+      - name: Lint DAG producer and tests
+        run: ruff check scripts/resolution_dag_validate.py scripts/test_resolution_dag_validate.py
       - name: Validate valid golden fixture
         run: python scripts/resolution_dag_validate.py fixtures/resolution_dag/valid_unit_conflict.json
       - name: Run adversarial producer tests
