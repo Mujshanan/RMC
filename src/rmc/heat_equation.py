@@ -14,6 +14,8 @@ TOP_KEYS = {"schema_version", "physics", "grid", "solution", "bindings", "comple
 def canonical(value: Any) -> str:
     def check(x: Any) -> None:
         if isinstance(x, float): raise ValueError("floating-point JSON numbers are forbidden")
+        if isinstance(x, int) and not isinstance(x, bool) and (x < -(2**63) or x > 2**64 - 1):
+            raise ValueError("JSON integer is outside the interoperable i64/u64 range")
         if isinstance(x, dict):
             for k, v in x.items():
                 if not isinstance(k, str): raise ValueError("JSON keys must be strings")
@@ -23,6 +25,15 @@ def canonical(value: Any) -> str:
         elif x is not None and not isinstance(x, (str, int, bool)): raise ValueError("unsupported JSON value")
     check(value)
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+
+def _strict_integer(token: str) -> int:
+    if token == "-0":
+        raise ValueError("negative-zero integer encoding is forbidden")
+    value = int(token)
+    if value < -(2**63) or value > 2**64 - 1:
+        raise ValueError("JSON integer is outside the interoperable i64/u64 range")
+    return value
+
 
 def _unique_object(pairs):
     result = {}
@@ -65,7 +76,7 @@ def build_heat_payload(values: list[list[float]], artifacts: Mapping[str, bytes]
     return p
 
 def verify_heat_payload(payload: Mapping[str, Any] | str, artifacts: Mapping[str, bytes]) -> tuple[bool, tuple[str,...]]:
-    if isinstance(payload,str): payload=json.loads(payload, object_pairs_hook=_unique_object)
+    if isinstance(payload,str): payload=json.loads(payload, object_pairs_hook=_unique_object, parse_int=_strict_integer)
     if not isinstance(payload,dict) or set(payload)!=TOP_KEYS: raise ValueError("payload key set mismatch")
     if payload["schema_version"]!=1 or isinstance(payload["schema_version"],bool): raise ValueError("unsupported schema")
     if payload["payload_sha256"]!=_digest(payload): raise ValueError("payload digest mismatch")
