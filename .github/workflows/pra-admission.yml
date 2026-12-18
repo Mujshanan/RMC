@@ -1,6 +1,7 @@
 name: pra-admission
 
 on:
+  workflow_dispatch:
   push:
     branches: ["feat/rmc-pra-003-isolation-provenance"]
 
@@ -35,7 +36,7 @@ jobs:
             gh run list --repo "$GITHUB_REPOSITORY" --workflow "$1" \
               --commit "$HEAD_SHA" --json databaseId,headSha,headBranch,event,status,conclusion --limit 20 |
               jq -c --arg sha "$HEAD_SHA" --arg branch "$HEAD_BRANCH" \
-                '[.[] | select(.headSha == $sha and .headBranch == $branch and .event == "push")] | sort_by(.databaseId) | last // empty'
+                '[.[] | select(.headSha == $sha and .headBranch == $branch and (.event == "push" or .event == "workflow_dispatch"))] | sort_by(.databaseId) | last // empty'
           }
           for attempt in $(seq 1 120); do
             comparator="$(find_run pra-comparator.yml)"
