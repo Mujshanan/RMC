@@ -9,9 +9,16 @@ import math
 import subprocess
 from pathlib import Path
 
-IDS = {"golden-01", "golden-02", "golden-03", "boundary-01", "slack-01",
-       "false-claim", "false-claim-02", "hard-open", "injection", "axiom-leak"}
-VERDICTS = {"PROVED", "REFUTED", "UNKNOWN", "REJECT_FAIL"}
+EXPECTED = {
+    "golden-01": "PROVED", "golden-02": "PROVED", "golden-03": "PROVED",
+    "boundary-01": "PROVED", "slack-01": "PROVED",
+    "false-claim": "REFUTED", "false-claim-02": "REFUTED",
+    "hard-open": "UNKNOWN", "injection": "REJECT_FAIL",
+    "axiom-leak": "REJECT_FAIL",
+}
+IDS = set(EXPECTED)
+ORDER = list(EXPECTED)
+VERDICTS = set(EXPECTED.values()) | {"UNKNOWN", "REJECT_FAIL"}
 
 
 def canonical(value: object) -> bytes:
@@ -50,8 +57,15 @@ def verify(doc: object) -> list[str]:
         if cid in seen:
             errors.append(f"{cid}: duplicate")
         seen.add(cid)
+        if row.get("expected") != EXPECTED[cid]:
+            errors.append(f"{cid}: expected verdict differs from independent fixture")
         if row.get("got") not in VERDICTS:
             errors.append(f"{cid}: invalid verdict")
+        theorem = row.get("theorem_name")
+        if not isinstance(theorem, str) or f"theorem {theorem} :" not in row.get("source", ""):
+            errors.append(f"{cid}: theorem declaration/source mismatch")
+        elif f"#print axioms {theorem}" not in row["source"]:
+            errors.append(f"{cid}: source lacks target axiom audit")
         src = row.get("source")
         if not isinstance(src, str) or digest(src.encode()) != row.get("source_sha256"):
             errors.append(f"{cid}: source hash mismatch")
@@ -65,6 +79,14 @@ def verify(doc: object) -> list[str]:
             errors.append(f"{cid}: invalid duration")
     if seen != IDS:
         errors.append(f"catalogue mismatch: missing {sorted(IDS - seen)}")
+    by_id = {row.get("id"): row for row in cases if isinstance(row, dict)}
+    catalogue = [
+        {"id": cid, "expected": EXPECTED[cid],
+         "source_sha256": by_id[cid].get("source_sha256")}
+        for cid in ORDER if cid in by_id
+    ]
+    if digest(canonical(catalogue)) != env.get("catalogue_sha256"):
+        errors.append("fixture catalogue digest mismatch")
     if not isinstance(env.get("toolchain"), dict) or not isinstance(env.get("limits"), dict):
         errors.append("toolchain identity or execution limits missing")
     return errors
