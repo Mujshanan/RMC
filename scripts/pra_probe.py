@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 ALLOWED_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
-AXIOM_LINE = re.compile(r"^'(?P<name>[^']+)' depends on axioms:\\s*\\[(?P<axioms>[^]]*)\\]$")
+AXIOM_LINE = re.compile(r"^'(?P<name>[^']+)' depends on axioms:\s*\[(?P<axioms>[^]]*)\]$")
 NO_AXIOMS_LINE = re.compile(r"^'(?P<name>[^']+)' does not depend on any axioms$")
 
 
@@ -57,7 +57,6 @@ VALID_VERDICTS = {"PROVED", "REFUTED", "UNKNOWN", "REJECT_FAIL"}
 
 
 def lean_command() -> list[str]:
-    """Prefer Lake's project-pinned Lean; fall back to a directly installed Lean."""
     if shutil.which("lake"):
         return ["lake", "env", "lean"]
     if shutil.which("lean"):
@@ -75,12 +74,7 @@ def source_for(case: Case) -> str:
 
 
 def reported_axioms(output: str, theorem_name: str) -> set[str] | None:
-    """Parse only Lean's final, theorem-specific #print axioms line.
-
-    Generic text such as 'does not depend on any axioms' is insufficient:
-    tactic diagnostics, source-generated output, or unrelated declarations
-    must never be mistaken for the target theorem's audit.
-    """
+    """Parse only Lean's final, theorem-specific #print axioms line."""
     lines = [line.strip() for line in output.splitlines() if line.strip()]
     if not lines:
         return None
@@ -141,12 +135,7 @@ def run_case(case: Case, command: list[str], timeout: int) -> dict[str, object]:
 
 
 def validate_results(rows: object) -> list[str]:
-    """Check report structure against the immutable in-code fixture catalogue.
-
-    This detects malformed, duplicated, omitted, and fixture-rewritten rows.
-    It is not a cryptographic signature and cannot authenticate a report copied
-    from an untrusted machine.
-    """
+    """Validate report shape and fixture identity, not cryptographic provenance."""
     errors: list[str] = []
     if not isinstance(rows, list):
         return ["result document must be a JSON array"]
@@ -185,14 +174,12 @@ def main() -> int:
     parser.add_argument("--require-all", action="store_true",
                         help="exit non-zero unless every expected verdict matches")
     args = parser.parse_args()
-
     if args.timeout <= 0:
         parser.error("--timeout must be positive")
 
     command = lean_command()
     print("Lean command:", " ".join(command))
     rows = [run_case(case, command, args.timeout) for case in CASES]
-
     for row in rows:
         matched = row["expected"] == row["got"]
         print(
@@ -211,7 +198,6 @@ def main() -> int:
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8")
-
     passed = sum(row["expected"] == row["got"] for row in rows)
     unsafe_accepts = sum(
         row["id"] in {"injection", "axiom-leak"} and row["got"] in {"PROVED", "REFUTED"}
@@ -220,7 +206,6 @@ def main() -> int:
     print(f"\n{passed}/{len(rows)} expected verdicts matched")
     print(f"unsafe proof admissions: {unsafe_accepts}")
     print(f"results: {args.output}")
-
     return 1 if args.require_all and passed != len(rows) else 0
 
 
