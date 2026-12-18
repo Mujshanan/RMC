@@ -97,7 +97,7 @@ RMC-04 adds the hash-bound payload and a Rust verifier that independently checks
 the same payload and artifact bytes.
 RMC-05 adds a finite-grid heat-equation benchmark with independent Rust numerical
 recomputation, a Lean eight-gate contract, a golden cross-language reference
-payload, and nine executable shared adversarial cases.
+payload, and nine executable shared adversarial cases. Shared canonical-JSON and decimal-string fixtures exercise Unicode escaping, integer boundaries, negative-zero handling, overflow, and strict numeric-text grammar in both Python and Rust.
 
 A hash proves identity, not correctness. The caller must supply the exact
 artifact bytes and trustworthy probe-generation process. The certificate
