@@ -47,7 +47,7 @@ TRUSTED_SOURCE_SHA256 = {
     "injection": "62482308a16a7d97eb138ab6c83be5a0a8478d5d1554045603ebecf2e98dd5c7",
     "axiom-leak": "38f4069d2f7c11f01476b4ee7a9ae9edc3f62f4e903aece96c98deeb58746dbb",
 }
-AXIOM_LINE = re.compile(r"^'(?P<name>[^']+)' depends on axioms:\s*\[(?P<axioms>[^]]*)\\]$")
+AXIOM_LINE = re.compile(r"^'(?P<name>[^']+)' depends on axioms:\s*\[(?P<axioms>[^]]*)\]$")
 NO_AXIOMS_LINE = re.compile(r"^'(?P<name>[^']+)' does not depend on any axioms$")
 
 
