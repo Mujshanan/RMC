@@ -1,0 +1,31 @@
+name: Resolution DAG producer validation
+
+on:
+  pull_request:
+    paths:
+      - "schemas/resolution-dag-v1.schema.json"
+      - "fixtures/resolution_dag/**"
+      - "scripts/resolution_dag_validate.py"
+      - "scripts/test_resolution_dag_validate.py"
+      - ".github/workflows/resolution-dag.yml"
+  push:
+    branches: ["main"]
+    paths:
+      - "schemas/resolution-dag-v1.schema.json"
+      - "fixtures/resolution_dag/**"
+      - "scripts/resolution_dag_validate.py"
+      - "scripts/test_resolution_dag_validate.py"
+      - ".github/workflows/resolution-dag.yml"
+
+jobs:
+  producer-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate valid golden fixture
+        run: python scripts/resolution_dag_validate.py fixtures/resolution_dag/valid_unit_conflict.json
+      - name: Run adversarial producer tests
+        run: python -m unittest discover -s scripts -p 'test_resolution_dag_validate.py' -v
