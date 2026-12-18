@@ -1,0 +1,6 @@
+{
+  "challenge_module": "PRAComparator.Challenge",
+  "solution_module": "PRAComparator.SolutionMismatch",
+  "theorem_names": ["pra_target"],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
+}
