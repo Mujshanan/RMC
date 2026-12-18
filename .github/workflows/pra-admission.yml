@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: \${{ github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -26,9 +26,9 @@ jobs:
       - name: Locate successful source runs for the exact commit
         id: locate
         env:
-          GH_TOKEN: \${{ github.token }}
-          HEAD_SHA: \${{ github.sha }}
-          HEAD_BRANCH: \${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.sha }}
+          HEAD_BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           find_run() {
@@ -61,9 +61,9 @@ jobs:
       - name: Download exact source artifacts
         if: steps.locate.outputs.ready == 'true'
         env:
-          GH_TOKEN: \${{ github.token }}
-          COMPARATOR_RUN: \${{ steps.locate.outputs.comparator_run }}
-          PRA_RUN: \${{ steps.locate.outputs.pra_run }}
+          GH_TOKEN: ${{ github.token }}
+          COMPARATOR_RUN: ${{ steps.locate.outputs.comparator_run }}
+          PRA_RUN: ${{ steps.locate.outputs.pra_run }}
         run: |
           set -euo pipefail
           mkdir -p artifacts/comparator artifacts/pra
@@ -76,9 +76,9 @@ jobs:
       - name: Verify attestations against exact workflow, ref and commit
         if: steps.locate.outputs.ready == 'true'
         env:
-          GH_TOKEN: \${{ github.token }}
-          HEAD_SHA: \${{ github.sha }}
-          HEAD_BRANCH: \${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.sha }}
+          HEAD_BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           source_ref="refs/heads/$HEAD_BRANCH"
@@ -97,9 +97,9 @@ jobs:
       - name: Run Claim Court admission verifier
         if: steps.locate.outputs.ready == 'true'
         env:
-          GH_TOKEN: \${{ github.token }}
-          HEAD_SHA: \${{ github.sha }}
-          HEAD_BRANCH: \${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.sha }}
+          HEAD_BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           python -m py_compile scripts/claim_court_verifier.py scripts/verify_comparator_reports.py
