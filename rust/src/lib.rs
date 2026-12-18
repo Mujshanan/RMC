@@ -616,13 +616,14 @@ mod heat_tests {
    let raw=vector["raw"].as_str().unwrap();
    let valid=vector["valid"].as_bool().unwrap();
    let mut deserializer=serde_json::Deserializer::from_str(raw);
-   let parsed=StrictValue::deserialize(&mut deserializer).map(|v|v.0);
-   let result=parsed.and_then(|value| {
-    deserializer.end().map_err(|e|e.to_string())?;
-    let mut out=String::new();
-    super::canon(&value,&mut out).map_err(|e|e.to_string())?;
-    Ok(out)
-   });
+   let result: Result<String, String> = match StrictValue::deserialize(&mut deserializer) {
+    Ok(value) => deserializer.end().map_err(|e| e.to_string()).and_then(|_| {
+     let mut out = String::new();
+     super::canon(&value.0, &mut out)?;
+     Ok(out)
+    }),
+    Err(error) => Err(error.to_string()),
+   };
    if valid {
     assert_eq!(result.unwrap(),vector["canonical"].as_str().unwrap(), "{}",vector["id"]);
    } else {
