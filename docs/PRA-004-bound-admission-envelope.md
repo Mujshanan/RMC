@@ -1,0 +1,204 @@
+# PRA-004 — Bound Proof-Admission Envelope
+
+Status: specification draft; not implemented.
+
+Date: 2026-12-18
+
+## 1. Objective
+
+Bind the existing PRA execution-evidence artifact and Lean Comparator report
+bundle into one independently verifiable admission record.
+
+PRA-003 and PRA-Comparator currently produce separately attested artifacts.
+A shared Git commit is useful provenance, but it is not a cryptographic
+reference from one artifact to the other. This specification defines that
+missing binding without reimplementing Comparator or SLSA.
+
+The envelope is an admission protocol, not a new proof checker.
+
+## 2. Trust boundary
+
+- Lean Comparator remains the mathematical proof-validation authority.
+- PRA-003 remains a resource-bounded execution recorder for its explicitly
+  identified probe fixtures. Its direct Lean probe is not a substitute for
+  Comparator's challenge/solution check.
+- GitHub artifact attestations authenticate artifact provenance under an
+  explicitly pinned repository, workflow path, ref, and issuer policy.
+- The admission verifier is a separate consumer. It must not trust a producer's
+  self-reported PASS, hashes, checker list, or replay status.
+- Independent replay is a separate execution and must retrieve the exact
+  referenced bytes rather than reuse producer assertions.
+
+## 3. Envelope contents
+
+The canonical admission envelope MUST bind:
+
+### Challenge identity
+- Stable challenge identifier and version.
+- Exact challenge module bytes and SHA-256.
+- Exact solution module bytes and SHA-256.
+- Comparator configuration bytes and SHA-256.
+- Relevant dependency lock/manifest bytes and SHA-256.
+- The theorem names and permitted-axiom policy.
+
+### Comparator result
+- Exact Comparator JSON report bytes and SHA-256 for each required case.
+- Comparator version and Lean toolchain identity.
+- Exact invocation arguments, including paranoid mode.
+- Required checker set and each checker's observed judgment.
+- Final Comparator judgment and rejection stage, where applicable.
+
+### PRA execution result
+- Exact PRA-003 evidence bytes and SHA-256.
+- PRA runner source hash and toolchain identity.
+- Fixture catalogue identity.
+- Declared wall, CPU, memory, output, and descriptor limits.
+- Per-process exit status, timeout/resource outcome, captured output hashes,
+  and fixture verdict.
+
+### Provenance references
+- Attestation subject digest for the Comparator report bundle.
+- Attestation subject digest for the PRA-003 evidence artifact.
+- Expected repository identity, workflow path, ref, commit, and run identity.
+- Verification result for each attestation, including verifier identity/version
+  and policy digest.
+
+### Replay result
+- Independent replay execution identity and resource policy.
+- Exact input digests replayed.
+- Comparator and PRA replay judgments.
+- Output digest equality or an explicit mismatch/incomplete result.
+
+No field may claim independent replay merely because the original workflow
+ran twice or because two artifacts share a commit.
+
+## 4. Canonicalization and digest rules
+
+- Encode as UTF-8 JSON.
+- Sort object keys recursively.
+- Use compact separators and reject NaN/Infinity.
+- Hash the canonical envelope with its own envelope_sha256 field omitted.
+- Hash exact artifact bytes, not parsed-and-reserialized JSON, when binding
+  external report files.
+- Reject duplicate JSON object keys before canonicalization.
+- Reject unknown schema versions.
+- Reject missing required fields, duplicate artifact roles, malformed digests,
+  and ambiguous identities.
+
+The envelope must not contain its own attestation digest. The envelope is
+created first, then attested as a subject. Its attestation is verified
+externally and referenced by the admission package or verification result,
+avoiding a circular hash dependency.
+
+## 5. Admission semantics
+
+Individual checker outcomes are not final mathematical verdicts.
+
+| Checker outcome | Meaning |
+|---|---|
+| ACCEPT | Checker completed and accepted |
+| REJECT | Checker completed and rejected |
+| INCOMPLETE | Declared resource limit exhausted |
+| ERROR | Checker crashed or produced invalid output |
+| NOT_RUN | Required checker was not executed |
+
+Final admission verdicts:
+
+| Verdict | Required interpretation |
+|---|---|
+| PROVED | Comparator accepted the exact trusted challenge and solution; required checks completed; provenance verified; independent replay matched |
+| REFUTED | A counterexample or proof of the negation is independently checked against the exact challenge |
+| UNKNOWN | A required check is incomplete, timed out, or exhausted a declared resource bound |
+| REJECT_FAIL | Identity, evidence, axiom, provenance, or protocol integrity violates policy |
+| ABSTAIN | The intended claim lacks a trusted formal definition or is not adjudicable |
+
+Precedence is fail-closed: integrity/policy violations cannot be converted into
+UNKNOWN or PASS; missing required evidence cannot be converted into PROVED.
+A checker timeout is UNKNOWN, not REFUTED.
+
+## 6. Verification algorithm
+
+An independent verifier MUST:
+
+1. Parse each input with duplicate-key rejection.
+2. Verify exact byte digests for the challenge, solution, configuration,
+   dependency manifest, Comparator reports, and PRA evidence.
+3. Verify each artifact attestation against pinned repository/workflow/ref
+   policy, not merely against any valid GitHub identity.
+4. Check that all artifacts refer to the intended commit and challenge identity.
+5. Recompute the required checker set and reject missing, extra, or incomplete
+   mandatory checks according to policy.
+6. Validate the Comparator judgment and its report stages against the exact
+   challenge/configuration and solution bytes.
+7. Recompute PRA evidence semantics from captured bytes and fixture policy.
+8. Fetch and replay the exact bound inputs in an independently controlled
+   environment.
+9. Compare replay outcomes and output digests.
+10. Emit a final verdict plus a machine-readable explanation of every required
+    check, failure, incomplete outcome, and trust assumption.
+
+The verifier must not trust a producer-generated field such as
+replay_match=true without performing or independently validating replay.
+
+## 7. Required adversarial tests
+
+- PRA evidence from a different commit.
+- Comparator report bundle from a different commit.
+- Correctly attested artifacts from an unapproved workflow.
+- Correct workflow identity but wrong challenge digest.
+- Correct challenge with substituted solution bytes.
+- Comparator report with a missing mandatory checker.
+- Comparator report with a checker marked incomplete.
+- PRA timeout represented as REFUTED or PROVED.
+- Recomputed envelope digest after evidence tampering.
+- Replayed artifact bytes that differ from the attested subject.
+- Replay mismatch despite valid original attestations.
+- Missing replay result.
+- Duplicate JSON keys and duplicate artifact roles.
+- Valid artifacts whose formal theorem is not the intended human claim.
+
+Expected outcomes must be specified per test. No test may infer mathematical
+refutation from a timeout, crash, missing checker, or malformed report.
+
+## 8. Research comparison
+
+Evaluate three systems on the same adversarial corpus:
+
+A. Lean Comparator with paranoid mode.
+
+B. Comparator plus verified artifact provenance.
+
+C. Comparator plus provenance, bound PRA execution evidence, unified resource
+   semantics, and independent replay.
+
+Measure false admission, false rejection, correct UNKNOWN classification,
+attack detection, replay reproducibility, runtime, memory, and verification
+cost.
+
+The integrated-protocol claim is withdrawn if C does not provide a measurable
+security or correctness improvement over B.
+
+## 9. Explicit non-claims
+
+This protocol does not:
+- Prove that a formal theorem expresses the intended human claim.
+- Prove that a trusted challenge is scientifically or mathematically relevant.
+- Replace Lean Comparator or its proof kernels.
+- Treat SHA-256 as authentication.
+- Treat GitHub provenance as proof of mathematical truth.
+- Treat process groups and POSIX rlimits as a complete hostile-code sandbox.
+- Claim independent replay until a separate verifier has actually replayed
+  the exact bound inputs.
+
+## 10. Implementation gates
+
+- P1a: define and validate the canonical envelope schema.
+- P1b: add a workflow that collects the two existing artifacts and verifies
+  their exact subject digests and pinned provenance identities.
+- P1c: bind both artifacts to the same exact challenge/configuration/solution
+  identity; shared commit alone is insufficient.
+- P2: implement independent replay using exact artifact bytes.
+- P3: formalize verdict aggregation and prove admission soundness under
+  explicit trust assumptions.
+- P4: run the three-way adversarial comparison and evaluate the falsification
+  condition.
