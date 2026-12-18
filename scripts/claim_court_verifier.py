@@ -83,7 +83,7 @@ def load_comparator_bundle(path: Path):
     except (tarfile.TarError,OSError) as exc: raise ValueError(f"Invalid Comparator bundle: {exc}") from exc
     binding=docs.get("_binding")
     if not isinstance(binding,dict) or binding.get("schema")!="claim-court-comparator-binding/v1": raise ValueError("Missing or invalid Comparator binding manifest")
-    reports={k:v for k,v in docs.items() if k!="_binding"}
+    reports={k:v for k,v in docs.items() if k not in {"_binding","_report_hashes"}}
     outcomes=evaluate_comparator_reports(reports)
     docs["_reports"]=reports
     return outcomes,docs
