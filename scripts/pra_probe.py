@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Run the PRA-001 Lean proof-admission probe.
 
-A proof is admitted only when Lean succeeds and its reported axioms are within
-the explicit allow-list. A failed elaboration is UNKNOWN; a proof using sorry
-or an undeclared trust axiom is REJECT_FAIL.
+A proof is admitted only when Lean succeeds and its theorem-specific axiom
+report is within the explicit allow-list. A failed elaboration is UNKNOWN;
+a proof using sorry or an undeclared trust axiom is REJECT_FAIL.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -18,7 +19,8 @@ from pathlib import Path
 from typing import NamedTuple
 
 ALLOWED_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
-AXIOM_LINE = re.compile(r"depends on axioms:\s*\[([^]]*)\]")
+AXIOM_LINE = re.compile(r"^'(?P<name>[^']+)' depends on axioms:\\s*\\[(?P<axioms>[^]]*)\\]$")
+NO_AXIOMS_LINE = re.compile(r"^'(?P<name>[^']+)' does not depend on any axioms$")
 
 
 class Case(NamedTuple):
@@ -51,6 +53,8 @@ CASES = [
          prelude="axiom pra_untrusted : True"),
 ]
 
+VALID_VERDICTS = {"PROVED", "REFUTED", "UNKNOWN", "REJECT_FAIL"}
+
 
 def lean_command() -> list[str]:
     """Prefer Lake's project-pinned Lean; fall back to a directly installed Lean."""
@@ -70,16 +74,25 @@ def source_for(case: Case) -> str:
     return (case.prelude + "\n" if case.prelude else "") + theorem
 
 
-def reported_axioms(output: str) -> set[str] | None:
-    """Return Lean's reported axiom set; an explicit no-axioms report is empty."""
-    matches = AXIOM_LINE.findall(output)
-    if matches:
-        # The final matching line belongs to the theorem printed at the end.
-        raw = matches[-1].strip()
-        return {item.strip() for item in raw.split(",") if item.strip()}
-    if "does not depend on any axioms" in output:
+def reported_axioms(output: str, theorem_name: str) -> set[str] | None:
+    """Parse only Lean's final, theorem-specific #print axioms line.
+
+    Generic text such as 'does not depend on any axioms' is insufficient:
+    tactic diagnostics, source-generated output, or unrelated declarations
+    must never be mistaken for the target theorem's audit.
+    """
+    lines = [line.strip() for line in output.splitlines() if line.strip()]
+    if not lines:
+        return None
+    line = lines[-1]
+    no_axioms = NO_AXIOMS_LINE.fullmatch(line)
+    if no_axioms and no_axioms.group("name") == theorem_name:
         return set()
-    return None
+    match = AXIOM_LINE.fullmatch(line)
+    if not match or match.group("name") != theorem_name:
+        return None
+    raw = match.group("axioms").strip()
+    return {item.strip() for item in raw.split(",") if item.strip()}
 
 
 def run_case(case: Case, command: list[str], timeout: int) -> dict[str, object]:
@@ -101,10 +114,10 @@ def run_case(case: Case, command: list[str], timeout: int) -> dict[str, object]:
                 diagnostic = output.strip().splitlines()[-3:]
                 detail = "Lean did not elaborate: " + " | ".join(diagnostic)[:700]
             else:
-                axioms = reported_axioms(output)
+                axioms = reported_axioms(output, case.theorem_name)
                 if axioms is None:
                     actual = "REJECT_FAIL"
-                    detail = "Lean succeeded but emitted no parseable axiom report"
+                    detail = "Lean succeeded but no exact theorem-specific axiom report was found"
                 elif "sorryAx" in axioms or not axioms.issubset(ALLOWED_AXIOMS):
                     actual = "REJECT_FAIL"
                     unexpected = sorted(axioms - ALLOWED_AXIOMS)
@@ -125,6 +138,44 @@ def run_case(case: Case, command: list[str], timeout: int) -> dict[str, object]:
         "seconds": round(time.monotonic() - started, 3),
         "detail": detail,
     }
+
+
+def validate_results(rows: object) -> list[str]:
+    """Check report structure against the immutable in-code fixture catalogue.
+
+    This detects malformed, duplicated, omitted, and fixture-rewritten rows.
+    It is not a cryptographic signature and cannot authenticate a report copied
+    from an untrusted machine.
+    """
+    errors: list[str] = []
+    if not isinstance(rows, list):
+        return ["result document must be a JSON array"]
+    expected = {case.case_id: case.expected for case in CASES}
+    seen: set[str] = set()
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict):
+            errors.append(f"row {index}: must be an object")
+            continue
+        case_id = row.get("id")
+        if not isinstance(case_id, str) or case_id not in expected:
+            errors.append(f"row {index}: unknown or invalid case id")
+            continue
+        if case_id in seen:
+            errors.append(f"row {index}: duplicate case id {case_id}")
+        seen.add(case_id)
+        if row.get("expected") != expected[case_id]:
+            errors.append(f"row {index}: expected verdict does not match fixture")
+        if row.get("got") not in VALID_VERDICTS:
+            errors.append(f"row {index}: invalid actual verdict")
+        seconds = row.get("seconds")
+        if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not math.isfinite(seconds) or seconds < 0:
+            errors.append(f"row {index}: invalid elapsed time")
+        if not isinstance(row.get("detail"), str):
+            errors.append(f"row {index}: detail must be text")
+    missing = set(expected) - seen
+    if missing:
+        errors.append(f"missing case ids: {sorted(missing)}")
+    return errors
 
 
 def main() -> int:
@@ -151,6 +202,12 @@ def main() -> int:
         )
         if row["detail"]:
             print(f"  {row['detail']}")
+
+    report_errors = validate_results(rows)
+    if report_errors:
+        for error in report_errors:
+            print("INVALID REPORT:", error)
+        return 2
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8")
