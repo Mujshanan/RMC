@@ -12,7 +12,7 @@ from typing import Any
 ARTIFACT_NAMES = ("solver", "contract", "config", "environment")
 TOP_KEYS = {"schema_version", "physics", "grid", "solution", "bindings", "complete", "payload_sha256"}
 
-_DECIMAL_PATTERN = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\\Z")
+_DECIMAL_PATTERN = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\Z")
 
 
 def _parse_decimal(value: str) -> float:
