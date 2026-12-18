@@ -63,7 +63,12 @@ def verify(doc: object) -> list[str]:
             errors.append(f"{cid}: invalid verdict")
         theorem = row.get("theorem_name")
         src = row.get("source")
-        if not isinstance(theorem, str) or not isinstance(src, str) or f"theorem {theorem} :" not in src:
+        declaration_ok = (
+            isinstance(theorem, str)
+            and isinstance(src, str)
+            and f"theorem {theorem} :" in src
+        )
+        if not declaration_ok:
             errors.append(f"{cid}: theorem declaration/source mismatch")
         elif f"#print axioms {theorem}" not in src:
             errors.append(f"{cid}: source lacks target axiom audit")
