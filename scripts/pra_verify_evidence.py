@@ -62,11 +62,11 @@ def verify(doc: object) -> list[str]:
         if row.get("got") not in VERDICTS:
             errors.append(f"{cid}: invalid verdict")
         theorem = row.get("theorem_name")
-        if not isinstance(theorem, str) or f"theorem {theorem} :" not in row.get("source", ""):
-            errors.append(f"{cid}: theorem declaration/source mismatch")
-        elif f"#print axioms {theorem}" not in row["source"]:
-            errors.append(f"{cid}: source lacks target axiom audit")
         src = row.get("source")
+        if not isinstance(theorem, str) or not isinstance(src, str) or f"theorem {theorem} :" not in src:
+            errors.append(f"{cid}: theorem declaration/source mismatch")
+        elif f"#print axioms {theorem}" not in src:
+            errors.append(f"{cid}: source lacks target axiom audit")
         if not isinstance(src, str) or digest(src.encode()) != row.get("source_sha256"):
             errors.append(f"{cid}: source hash mismatch")
         for key in ("stdout_sha256", "stderr_sha256"):
