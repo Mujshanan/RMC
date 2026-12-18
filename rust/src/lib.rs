@@ -593,6 +593,9 @@ mod heat_tests {
  }
  fn resign(p:&mut serde_json::Value){p.as_object_mut().unwrap().remove("payload_sha256");let mut s=String::new();super::canon(p,&mut s).unwrap();p["payload_sha256"]=serde_json::Value::String(super::sha(s.as_bytes()));}
  #[test]fn rejects_duplicate_json_keys(){let raw=r#"{"schema_version":1,"schema_version":1}"#;assert!(verify_heat_payload(raw,&A).unwrap_err().contains("duplicate JSON key"));}
+ #[test]fn rejects_negative_zero_integer_encoding(){let raw=r#"{"schema_version":-0}"#;assert!(verify_heat_payload(raw,&A).is_err());}
+ #[test]fn rejects_integer_outside_u64_range(){let raw=r#"{"schema_version":18446744073709551616}"#;assert!(verify_heat_payload(raw,&A).is_err());}
+
  #[test]fn accepts_reference(){assert!(verify_heat_payload(&payload(),&A).unwrap().accepted)}
  #[test]
  fn accepts_shared_python_golden_payload() {
