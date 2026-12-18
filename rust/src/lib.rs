@@ -545,7 +545,18 @@ fn canon(v:&Value,o:&mut String)->Result<(),String>{match v{
  Value::Object(m)=>{o.push('{');let mut e:Vec<_>=m.iter().collect();e.sort_by(|a,b|a.0.cmp(b.0));for(i,(k,x))in e.iter().enumerate(){if i>0{o.push(',')}o.push_str(&serde_json::to_string(k).map_err(|e|e.to_string())?);o.push(':');canon(x,o)?}o.push('}')}
 }Ok(())}
 fn keys(v:&Value,ks:&[&str],name:&str)->Result<(),String>{let m=v.as_object().ok_or(format!("{name} not object"))?;let a:BTreeSet<_>=m.keys().map(String::as_str).collect();let e:BTreeSet<_>=ks.iter().copied().collect();if a!=e{return Err(format!("{name} key mismatch"))}Ok(())}
-fn num(v:&Value,k:&str,p:&str)->Result<f64,String>{let s=v.get(k).and_then(Value::as_str).ok_or(format!("{p}.{k} not decimal string"))?;let x=s.parse::<f64>().map_err(|_|format!("{p}.{k} invalid"))?;if !x.is_finite(){return Err(format!("{p}.{k} nonfinite"))}Ok(x)}
+fn valid_decimal(s:&str)->bool{
+ let b=s.as_bytes();let mut i=0;
+ if i<b.len()&&b[i]==b'-'{i+=1}
+ if i>=b.len(){return false}
+ if b[i]==b'0'{i+=1;if i<b.len()&&b[i].is_ascii_digit(){return false}}
+ else if (b'1'..=b'9').contains(&b[i]){while i<b.len()&&b[i].is_ascii_digit(){i+=1}}
+ else{return false}
+ if i<b.len()&&b[i]==b'.'{i+=1;let start=i;while i<b.len()&&b[i].is_ascii_digit(){i+=1}if i==start{return false}}
+ if i<b.len()&&(b[i]==b'e'||b[i]==b'E'){i+=1;if i<b.len()&&(b[i]==b'+'||b[i]==b'-'){i+=1}let start=i;while i<b.len()&&b[i].is_ascii_digit(){i+=1}if i==start{return false}}
+ i==b.len()
+}
+fn num(v:&Value,k:&str,p:&str)->Result<f64,String>{let s=v.get(k).and_then(Value::as_str).ok_or(format!("{p}.{k} not decimal string"))?;if !valid_decimal(s){return Err(format!("{p}.{k} invalid decimal string grammar"))}let x=s.parse::<f64>().map_err(|_|format!("{p}.{k} invalid"))?;if !x.is_finite(){return Err(format!("{p}.{k} nonfinite"))}Ok(x)}
 fn int(v:&Value,k:&str,p:&str)->Result<usize,String>{v.get(k).and_then(Value::as_u64).and_then(|x| usize::try_from(x).ok()).ok_or(format!("{p}.{k} not representable integer"))}
 pub fn verify_heat_payload(input:&str,a:&HeatArtifacts<'_>)->Result<HeatVerification,String>{
  let mut deserializer=serde_json::Deserializer::from_str(input);
@@ -566,7 +577,7 @@ pub fn verify_heat_payload(input:&str,a:&HeatArtifacts<'_>)->Result<HeatVerifica
  if alpha!=0.1||rt!=1e-12||it!=1e-10||bt!=1e-12||gt!=1e-12||mr!=0.5{return Err("payload differs from verifier-pinned heat policy".into())}
  keys(&p["grid"],&["nx","nt"],"grid")?;let nx=int(&p["grid"],"nx","grid")?;let nt=int(&p["grid"],"nt","grid")?;if nx<2||nt<1||(nx.saturating_add(1)).saturating_mul(nt.saturating_add(1))>1_000_000{return Err("invalid or oversized grid".into())}
  let rows=p["solution"].as_array().ok_or("solution not array")?;if rows.len()!=nt+1{return Err("time shape mismatch".into())}
- let mut u=Vec::new();for row in rows{let cells=row.as_array().ok_or("row not array")?;if cells.len()!=nx+1{return Err("space shape mismatch".into())}let mut r=Vec::new();for x in cells{let s=x.as_str().ok_or("solution values must be strings")?;let v=s.parse::<f64>().map_err(|_|"invalid solution value")?;if !v.is_finite(){return Err("nonfinite solution".into())}r.push(v)}u.push(r)}
+ let mut u=Vec::new();for row in rows{let cells=row.as_array().ok_or("row not array")?;if cells.len()!=nx+1{return Err("space shape mismatch".into())}let mut r=Vec::new();for x in cells{let s=x.as_str().ok_or("solution values must be strings")?;if !valid_decimal(s){return Err("invalid solution decimal grammar".into())}let v=s.parse::<f64>().map_err(|_|"invalid solution value")?;if !v.is_finite(){return Err("nonfinite solution".into())}r.push(v)}u.push(r)}
  if (dx-1.0/nx as f64).abs()>gt{reasons.push("grid_spacing_mismatch".into())}
  let ratio=alpha*dt/(dx*dx);if !ratio.is_finite(){return Err("nonfinite stability number".into())}if ratio>mr{reasons.push("stability_limit_exceeded".into())}
  for i in 0..=nx{let exact=(std::f64::consts::PI*i as f64/nx as f64).sin();if (u[0][i]-exact).abs()>it{reasons.push("initial_condition_mismatch".into());break}}
@@ -617,6 +628,17 @@ mod heat_tests {
    } else {
     assert!(result.is_err(),"{}",vector["id"]);
    }
+  }
+ }
+ #[test]
+ fn executes_shared_decimal_string_grammar_vectors() {
+  let catalogue:serde_json::Value=serde_json::from_str(include_str!("../../fixtures/heat/decimal_vectors.json")).unwrap();
+  assert_eq!(catalogue["schema_version"],1);
+  for vector in catalogue["vectors"].as_array().unwrap() {
+   let value=vector["value"].as_str().unwrap();
+   let valid=vector["valid"].as_bool().unwrap();
+   assert_eq!(super::valid_decimal(value),valid,"{}",value);
+   if valid {assert!(value.parse::<f64>().unwrap().is_finite(),"{}",value);}
   }
  }
  #[test]fn accepts_reference(){assert!(verify_heat_payload(&payload(),&A).unwrap().accepted)}
