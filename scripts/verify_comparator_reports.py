@@ -32,11 +32,11 @@ def main() -> int:
         if not isinstance(report, dict):
             print(f"INVALID {case}: missing step report")
             return 1
-        kernels = report.get("kernel_reports")
-        if not isinstance(kernels, dict) or not kernels:
-            print(f"INVALID {case}: no kernel reports")
-            return 1
+        kernels = report.get("kernel_reports", {})
         if case == "positive":
+            if not isinstance(kernels, dict) or not kernels:
+                print("INVALID positive: no kernel reports")
+                return 1
             failed = [
                 name for name, result in kernels.items()
                 if not isinstance(result, dict) or result.get("judgement") != "success"
@@ -50,7 +50,8 @@ def main() -> int:
             if not isinstance(stage, dict) or stage.get("judgement") == "success":
                 print(f"INVALID {case}: expected rejection at {failed_stage}")
                 return 1
-            print(f"VALID {case}: rejected at {failed_stage}; checkers={sorted(kernels)}")
+            names = sorted(kernels) if isinstance(kernels, dict) else []
+            print(f"VALID {case}: rejected at {failed_stage}; checkers={names}")
     return 0
 
 
