@@ -71,6 +71,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.sha }}
           HEAD_BRANCH: ${{ github.head_ref || github.ref_name }}
+          SOURCE_REF: ${{ github.ref }}
         run: |
           set -euo pipefail
           gh_version="$(gh --version | head -n1 | sed -E 's/^gh version ([0-9.]+).*/\\1/')"
@@ -98,6 +99,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.sha }}
           HEAD_BRANCH: ${{ github.head_ref || github.ref_name }}
+          SOURCE_REF: ${{ github.ref }}
         run: |
           set -euo pipefail
           python -m py_compile scripts/claim_court_verifier.py scripts/verify_comparator_reports.py
