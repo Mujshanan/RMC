@@ -70,7 +70,7 @@ def verify_heat_payload(payload: Mapping[str, Any] | str, artifacts: Mapping[str
     if set(ph)!={"alpha","dx","dt","residual_tolerance","initial_tolerance","boundary_tolerance","grid_tolerance","max_stability_number"}: raise ValueError("physics schema mismatch")
     if set(g)!={"nx","nt"}: raise ValueError("grid schema mismatch")
     nx,nt=g["nx"],g["nt"]
-    if not isinstance(nx,int) or isinstance(nx,bool) or not isinstance(nt,int) or isinstance(nt,bool) or nx<2 or nt<1: raise ValueError("invalid grid")
+    if not isinstance(nx,int) or isinstance(nx,bool) or not isinstance(nt,int) or isinstance(nt,bool) or nx<2 or nt<1 or (nx+1)*(nt+1)>1_000_000: raise ValueError("invalid or oversized grid")
     if any(not isinstance(value, str) for value in ph.values()): raise ValueError("physics values must be decimal strings")
     alpha,dx,dt,rt,it,bt,gt,mr=(float(ph[k]) for k in ("alpha","dx","dt","residual_tolerance","initial_tolerance","boundary_tolerance","grid_tolerance","max_stability_number"))
     if not all(math.isfinite(x) for x in (alpha,dx,dt,rt,it,bt,gt,mr)) or min(alpha,dx,dt)<=0 or min(rt,it,bt,gt,mr)<0: raise ValueError("invalid numeric contract")
