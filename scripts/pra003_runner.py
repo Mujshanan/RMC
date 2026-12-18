@@ -19,6 +19,32 @@ from scripts.pra_probe import ALLOWED_AXIOMS, CASES, reported_axioms, source_for
 
 MAX_OUTPUT = 8 * 1024 * 1024
 CAPTURE = 1024 * 1024
+LEAN_RUNTIME_ENV = {"LEAN_NUM_THREADS": "1", "LEAN_STACK_SIZE_KB": "65536"}
+
+
+def host_diagnostics() -> dict[str, object]:
+    def read(path: str) -> str | None:
+        try:
+            return Path(path).read_text(encoding="utf-8").strip()
+        except OSError:
+            return None
+
+    affinity = None
+    try:
+        affinity = sorted(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        pass
+    return {
+        "cpu_count": os.cpu_count(),
+        "cpu_affinity": affinity,
+        "cgroup_cpu_max": read("/sys/fs/cgroup/cpu.max"),
+        "cgroup_pids_max": read("/sys/fs/cgroup/pids.max"),
+        "cgroup_pids_current": read("/sys/fs/cgroup/pids.current"),
+        "cgroup_memory_max": read("/sys/fs/cgroup/memory.max"),
+        "cgroup_memory_current": read("/sys/fs/cgroup/memory.current"),
+        "proc_meminfo": read("/proc/meminfo"),
+        "rlimit_nproc": list(resource.getrlimit(resource.RLIMIT_NPROC)),
+    }
 
 
 def sha(data: bytes) -> str:
@@ -84,9 +110,14 @@ def kill_group(proc: subprocess.Popen[bytes]) -> None:
 
 
 def execute(cmd: list[str], timeout: int, cpu: int, memory: int,
-            out_path: Path, err_path: Path) -> tuple[int, bool]:
+            out_path: Path, err_path: Path,
+            runtime_env: dict[str, str] | None = None) -> tuple[int, bool]:
+    child_env = os.environ.copy()
+    if runtime_env:
+        child_env.update(runtime_env)
     with out_path.open("wb") as out, err_path.open("wb") as err:
-        proc = subprocess.Popen(cmd, stdout=out, stderr=err, start_new_session=True,
+        proc = subprocess.Popen(cmd, stdout=out, stderr=err, env=child_env,
+                                start_new_session=True,
                                 preexec_fn=lambda: _limits(cpu, memory))
         try:
             return proc.wait(timeout=timeout), False
@@ -95,7 +126,8 @@ def execute(cmd: list[str], timeout: int, cpu: int, memory: int,
             return proc.returncode, True
 
 
-def run_case(case, cmd, timeout, cpu, memory) -> dict[str, object]:
+def run_case(case, cmd, timeout, cpu, memory,
+             runtime_env: dict[str, str]) -> dict[str, object]:
     source = source_for(case)
     with tempfile.TemporaryDirectory(prefix="pra003-") as tmp:
         root = Path(tmp)
@@ -103,7 +135,8 @@ def run_case(case, cmd, timeout, cpu, memory) -> dict[str, object]:
         src.write_text(source, encoding="utf-8")
         started = time.monotonic()
         try:
-            code, timed_out = execute([*cmd, str(src)], timeout, cpu, memory, out, err)
+            code, timed_out = execute([*cmd, str(src)], timeout, cpu, memory, out, err,
+                                      runtime_env)
             out_bytes, err_bytes = out.read_bytes(), err.read_bytes()
             output = (out_bytes[:CAPTURE] + b"\n" + err_bytes[:CAPTURE]).decode(
                 "utf-8", errors="replace")
@@ -158,7 +191,8 @@ def main() -> int:
     cmd = command()
     toolchain = identity(cmd)
     rows = [run_case(c, cmd, args.timeout, args.cpu_seconds,
-                     args.memory_mib * 1024 * 1024) for c in CASES]
+                     args.memory_mib * 1024 * 1024, LEAN_RUNTIME_ENV)
+            for c in CASES]
     for row in rows:
         ok = row["got"] == row["expected"]
         print(f"{row['id']:14s} {row['got']:12s} {'OK' if ok else 'MISS'} {row['detail']}")
@@ -175,6 +209,8 @@ def main() -> int:
         "catalogue_sha256": sha(canonical(catalogue)),
         "runner_sha256": sha(Path(__file__).read_bytes()),
         "toolchain": toolchain,
+        "host_diagnostics": host_diagnostics(),
+        "runtime_environment": LEAN_RUNTIME_ENV,
         "limits": {"wall_seconds": args.timeout, "cpu_seconds": args.cpu_seconds,
                    "memory_bytes": args.memory_mib * 1024 * 1024,
                    "max_output_bytes": MAX_OUTPUT, "process_group": True},
