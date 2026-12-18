@@ -76,9 +76,10 @@ def load_comparator_bundle(path: Path):
                 if not m.isfile() or m.size>8*1024*1024: raise ValueError("Invalid Comparator bundle member")
                 stream=tar.extractfile(m)
                 if stream is None: raise ValueError("Cannot read Comparator bundle member")
-                case=Path(m.name).stem.removeprefix("comparator-"); doc=parse_json_no_duplicates(stream.read())
+                case=Path(m.name).stem.removeprefix("comparator-"); raw=stream.read(); doc=parse_json_no_duplicates(raw)
                 if not isinstance(doc,dict): raise ValueError("Comparator bundle member must be an object")
                 docs["_binding" if case=="binding" else case]=doc
+                if case!="binding": docs.setdefault("_report_hashes",{})[case]=hashlib.sha256(raw).hexdigest()
     except (tarfile.TarError,OSError) as exc: raise ValueError(f"Invalid Comparator bundle: {exc}") from exc
     binding=docs.get("_binding")
     if not isinstance(binding,dict) or binding.get("schema")!="claim-court-comparator-binding/v1": raise ValueError("Missing or invalid Comparator binding manifest")
@@ -134,9 +135,7 @@ def check_claim_binding(root,docs,bundle,repository,commit):
         try: return hashlib.sha256(path.read_bytes()).hexdigest()
         except OSError: return None
     report_hashes={}
-    for case in CASES:
-        path=root/"artifacts"/f"comparator-{case}.json"
-        report_hashes[case]=file_hash(path)
+    report_hashes=docs.get("_report_hashes",{})
     expected={
         "schema":"claim-court-comparator-binding/v1",
         "repository":repository,
