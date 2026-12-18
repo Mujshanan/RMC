@@ -110,7 +110,14 @@ def run_case(case, cmd, timeout, cpu, memory) -> dict[str, object]:
             if timed_out:
                 verdict, axioms, detail = "UNKNOWN", None, "timeout; process group killed"
             elif code != 0:
-                verdict, axioms, detail = "UNKNOWN", None, "Lean returned nonzero"
+                diagnostic = (err_bytes + b"\\n" + out_bytes).decode(
+                    "utf-8", errors="replace"
+                ).strip().splitlines()
+                tail = " | ".join(line.strip() for line in diagnostic[-5:])
+                detail = f"Lean returned nonzero (exit={code})"
+                if tail:
+                    detail += f": {tail[:600]}"
+                verdict, axioms = "UNKNOWN", None
             else:
                 axioms = reported_axioms(output, case.theorem_name)
                 if axioms is None:
