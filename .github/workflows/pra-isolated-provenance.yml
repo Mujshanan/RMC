@@ -41,6 +41,7 @@ jobs:
         run: |
           python -m unittest scripts.test_pra_adversarial -v
           python -m unittest scripts.test_pra003 -v
+          python -m unittest scripts.test_pra004_envelope -v
       - name: Attest evidence with GitHub OIDC
         uses: actions/attest-build-provenance@v2
         with:
