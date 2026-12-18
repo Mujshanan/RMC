@@ -50,7 +50,14 @@ jobs:
           run_case comparator-mismatch.json 1 artifacts/comparator-mismatch.json
       - name: Validate Comparator judgments and sandbox reports
         run: python scripts/verify_comparator_reports.py
-      - name: Bundle Comparator reports for provenance
+      - name: Bind exact challenge, solution, configuration, toolchain and report bytes
+        env:
+          REPOSITORY: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          python -m py_compile scripts/create_comparator_binding.py
+          python -m scripts.create_comparator_binding --repository "$REPOSITORY" --commit "$COMMIT"
+      - name: Bundle Comparator reports and exact-byte binding for provenance
         run: tar -czf artifacts/pra-comparator-reports.tar.gz artifacts/comparator-*.json
       - name: Attest Comparator report bundle
         uses: actions/attest-build-provenance@v2
