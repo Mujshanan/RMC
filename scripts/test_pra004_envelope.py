@@ -19,7 +19,7 @@ class EnvelopeTests(unittest.TestCase):
             "schema": pra.SCHEMA,
             "envelope_version": 1,
             "identity": dict(self.identity),
-            "challenge": {
+            "challenge_bundle": {
                 "id": "pra-fixture-catalogue",
                 "version": "1",
                 "theorem_names": ["pra_target", "pra_refute"],
@@ -47,7 +47,7 @@ class EnvelopeTests(unittest.TestCase):
 
     def test_rejects_artifact_substitution_after_resealing(self):
         changed = dict(self.artifacts)
-        changed["solution"] = b"substituted proof"
+        changed["solution_bundle"] = b"substituted proof"
         self.assertTrue(any(
             "artifact" in error
             for error in pra.verify(self.document, changed, self.identity)
@@ -62,7 +62,7 @@ class EnvelopeTests(unittest.TestCase):
 
     def test_rejects_missing_artifact_role(self):
         doc = copy.deepcopy(self.document)
-        del doc["envelope"]["artifacts"]["challenge"]
+        del doc["envelope"]["artifacts"]["challenge_bundle"]
         self.assertTrue(any(
             "artifact roles" in error
             for error in pra.verify(doc, self.artifacts, self.identity)
