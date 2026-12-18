@@ -74,19 +74,25 @@ def source_for(case: Case) -> str:
 
 
 def reported_axioms(output: str, theorem_name: str) -> set[str] | None:
-    """Parse only Lean's final, theorem-specific #print axioms line."""
+    """Parse one unique, final, theorem-specific #print axioms line.
+
+    Duplicate target reports are ambiguous and therefore rejected. This avoids
+    accepting a forged trailing report after a contradictory audit line.
+    """
     lines = [line.strip() for line in output.splitlines() if line.strip()]
-    if not lines:
+    reports: list[tuple[str, set[str]]] = []
+    for line in lines:
+        no_axioms = NO_AXIOMS_LINE.fullmatch(line)
+        if no_axioms and no_axioms.group("name") == theorem_name:
+            reports.append((line, set()))
+            continue
+        match = AXIOM_LINE.fullmatch(line)
+        if match and match.group("name") == theorem_name:
+            raw = match.group("axioms").strip()
+            reports.append((line, {item.strip() for item in raw.split(",") if item.strip()}))
+    if len(reports) != 1 or not lines or reports[0][0] != lines[-1]:
         return None
-    line = lines[-1]
-    no_axioms = NO_AXIOMS_LINE.fullmatch(line)
-    if no_axioms and no_axioms.group("name") == theorem_name:
-        return set()
-    match = AXIOM_LINE.fullmatch(line)
-    if not match or match.group("name") != theorem_name:
-        return None
-    raw = match.group("axioms").strip()
-    return {item.strip() for item in raw.split(",") if item.strip()}
+    return reports[0][1]
 
 
 def run_case(case: Case, command: list[str], timeout: int) -> dict[str, object]:
