@@ -12,12 +12,13 @@ import json
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 from typing import NamedTuple
 
 ALLOWED_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
-AXIOM_LINE = re.compile(r"depends on axioms:\\s*\\[([^]]*)\\]")
+AXIOM_LINE = re.compile(r"depends on axioms:\s*\[([^]]*)\]")
 
 
 class Case(NamedTuple):
@@ -83,7 +84,7 @@ def reported_axioms(output: str) -> set[str] | None:
 
 def run_case(case: Case, command: list[str], timeout: int) -> dict[str, object]:
     started = time.monotonic()
-    with __import__("tempfile").TemporaryDirectory(prefix="pra-probe-") as temp_dir:
+    with tempfile.TemporaryDirectory(prefix="pra-probe-") as temp_dir:
         source_path = Path(temp_dir) / "PraProbe.lean"
         source_path.write_text(source_for(case), encoding="utf-8")
         try:
