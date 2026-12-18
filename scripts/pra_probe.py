@@ -98,7 +98,8 @@ def run_case(case: Case, command: list[str], timeout: int) -> dict[str, object]:
             output = result.stdout + result.stderr
             if result.returncode != 0:
                 actual = "UNKNOWN"
-                detail = "Lean did not elaborate the theorem successfully"
+                diagnostic = output.strip().splitlines()[-3:]
+                detail = "Lean did not elaborate: " + " | ".join(diagnostic)[:700]
             else:
                 axioms = reported_axioms(output)
                 if axioms is None:
