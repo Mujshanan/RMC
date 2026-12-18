@@ -91,7 +91,7 @@ class ClaimCourtTests(unittest.TestCase):
             root=Path(td); (root/"PRAComparator").mkdir()
             (root/"PRAComparator/Challenge.lean").write_text("theorem pra_target : True := by sorry")
             (root/"PRAComparator/Solution.lean").write_text("theorem pra_target : True := by trivial")
-            (root/"comparator.json").write_text("{}"); (root/"lake-manifest.json").write_text("{}"); (root/"lean-toolchain").write_text("leanprover/lean4:v4.37.0")
+            (root/"comparator.json").write_text(json.dumps({"challenge_module":"PRAComparator.Challenge","solution_module":"PRAComparator.Solution"})); (root/"lake-manifest.json").write_text("{}"); (root/"lean-toolchain").write_text("leanprover/lean4:v4.37.0")
             (root/"artifacts").mkdir()
             for k,v in d.items(): (root/"artifacts"/f"comparator-{k}.json").write_text(json.dumps(v))
             binding=create_binding(root,"Mujshanan/RMC","a"*40)
