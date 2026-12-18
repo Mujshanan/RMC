@@ -194,11 +194,7 @@ This protocol does not:
 
 - P1a: define and validate the canonical envelope schema. Initial validator `scripts/pra004_envelope.py` and adversarial unit tests `scripts/test_pra004_envelope.py` now enforce exact schema keys, duplicate-key rejection, canonical envelope digest, pinned verifier-supplied identity fields, and exact supplied-byte SHA-256/size bindings for six artifact roles. The three Comparator input roles are explicitly bundles, not single-file placeholders; P1a still does not inspect bundle membership. This is a structural gate only; it does not verify attestations, Comparator semantics, or replay.
 - P1b: coordinator at `.github/workflows/pra-admission.yml` requires explicit PRA and Comparator run IDs. `scripts/pra004_run_policy.py` validates each run's exact ID, repository, workflow path, branch, commit, event, completion status, and success conclusion before downloading artifacts from those exact runs. Attestation verification pins exact certificate identity, source ref, source commit, OIDC issuer, and SLSA provenance predicate. The workflow requires GitHub CLI >=2.102.0. CI and end-to-end validation remain pending. This does not establish P1c complete bundle binding or P2 replay.
-- P1c: define and validate deterministic bundle membership manifests for the
-  challenge, all solution variants, and all Comparator configurations; bind
-  each member path and digest, and reject missing, extra, or duplicate members.
-  Bind both artifacts to the same exact challenge/configuration/solution
-  identity; shared commit alone is insufficient.
+- P1c: initial exact-byte binding implemented. The attested Comparator archive must contain exactly the three report JSON files plus comparator-binding.json; duplicate, missing, extra, oversized, or malformed members are rejected. The manifest binds the challenge module, all three solution variants, all three Comparator configs, Lake manifest, Lean toolchain declaration, exact invocation vectors, repository/commit, and raw report digests. The verifier recomputes those values from the checked-out commit and attested archive. Current scope binds the pilot's direct challenge/solution modules; transitive source closure and broader project bundle manifests remain future work. End-to-end CI validation is pending.
 - P2: implement independent replay using exact artifact bytes.
 - P3: formalize verdict aggregation and prove admission soundness under
   explicit trust assumptions.
