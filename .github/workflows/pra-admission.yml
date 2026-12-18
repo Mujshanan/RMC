@@ -37,7 +37,7 @@ jobs:
           PRA_RUN_ID: ${{ inputs.pra_run_id }}
           COMPARATOR_RUN_ID: ${{ inputs.comparator_run_id }}
           HEAD_SHA: ${{ github.sha }}
-          HEAD_BRANCH: ${{ github.ref_name }}
+          HEAD_BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
           set -euo pipefail
           [[ "$PRA_RUN_ID" =~ ^[0-9]+$ ]] || { echo "Invalid PRA run ID"; exit 1; }
@@ -70,7 +70,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.sha }}
-          HEAD_BRANCH: ${{ github.ref_name }}
+          HEAD_BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
           set -euo pipefail
           gh_version="$(gh --version | head -n1 | sed -E 's/^gh version ([0-9.]+).*/\\1/')"
@@ -80,7 +80,7 @@ jobs:
           if parts < (2, 102, 0):
               raise SystemExit(f"gh >= 2.102.0 required for exact signer identity policy; found {sys.argv[1]}")
           PY
-          source_ref="refs/heads/$HEAD_BRANCH"
+          source_ref="$SOURCE_REF"
           gh attestation verify artifacts/comparator/pra-comparator-reports.tar.gz \
             --repo "$GITHUB_REPOSITORY" \
             --cert-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/pra-comparator.yml@$source_ref" \
@@ -97,7 +97,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.sha }}
-          HEAD_BRANCH: ${{ github.ref_name }}
+          HEAD_BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
           set -euo pipefail
           python -m py_compile scripts/claim_court_verifier.py scripts/verify_comparator_reports.py
@@ -106,7 +106,7 @@ jobs:
             --pra-evidence artifacts/pra/pra-003-evidence.json \
             --comparator-bundle artifacts/comparator/pra-comparator-reports.tar.gz \
             --repo-root . --repository "$GITHUB_REPOSITORY" --commit "$HEAD_SHA" \
-            --source-ref "refs/heads/$HEAD_BRANCH" \
+            --source-ref "$SOURCE_REF" \
             --pra-signer-workflow .github/workflows/pra-isolated-provenance.yml \
             --comparator-signer-workflow .github/workflows/pra-comparator.yml \
             --output artifacts/claim-court-decision.json
