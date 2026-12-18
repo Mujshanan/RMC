@@ -18,9 +18,9 @@ SCHEMA = "pra-admission/v1"
 ROLES = {
     "pra_evidence",
     "comparator_report_bundle",
-    "challenge",
-    "solution",
-    "comparator_config",
+    "challenge_bundle",
+    "solution_bundle",
+    "comparator_config_bundle",
     "lake_manifest",
 }
 HEX64 = re.compile(r"[0-9a-f]{64}")
