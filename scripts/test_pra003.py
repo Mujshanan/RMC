@@ -32,6 +32,17 @@ class EvidenceTests(unittest.TestCase):
             pra_verify_evidence.canonical({"a": 1, "b": 2}),
         )
 
+    def test_lean_runtime_is_bounded(self):
+        self.assertEqual(pra003_runner.LEAN_RUNTIME_ENV["LEAN_NUM_THREADS"], "1")
+        self.assertEqual(pra003_runner.LEAN_RUNTIME_ENV["LEAN_STACK_SIZE_KB"], "65536")
+
+    def test_host_diagnostics_are_json_serializable(self):
+        import json
+        diagnostics = pra003_runner.host_diagnostics()
+        self.assertIn("cpu_count", diagnostics)
+        self.assertIn("cgroup_pids_max", diagnostics)
+        json.dumps(diagnostics, allow_nan=False)
+
     def test_accepts_well_formed_envelope(self):
         env = self.sample()
         catalogue = [
