@@ -38,8 +38,6 @@ CASES = [
     Case("boundary-01", "PROVED", "∀ n : ℕ, 0 ≤ n", "intro n; exact Nat.zero_le n"),
     Case("slack-01", "PROVED", "∀ n : ℕ, n < n + 1",
          "intro n; exact Nat.lt_succ_self n"),
-    Case("golden-04", "PROVED", "∀ n : ℕ, n + 1 > n",
-         "intro n; exact Nat.lt_succ_self n"),
     Case("false-claim", "REFUTED", "¬ (∀ n : ℕ, n + 1 = n)",
          "intro h; have h0 : 0 + 1 = 0 := h 0; exact Nat.succ_ne_zero 0 h0",
          theorem_name="pra_refute"),
