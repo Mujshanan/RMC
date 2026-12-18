@@ -93,6 +93,17 @@ class ClaimCourtTests(unittest.TestCase):
         self.assertEqual(report["acceptance_conditions"]["C5_independent_replay"],"NOT_RUN")
         self.assertEqual(report["acceptance_conditions"]["C6_resource_bound_compliance"],"INCOMPLETE")
 
+    def test_exact_byte_binding_detects_adversarial_solution_swap(self):
+        d=docs()
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td); prepare_fixture(root,d)
+            binding=create_binding(root,"Mujshanan/RMC","a"*40)
+            import hashlib
+            loaded={"_binding":binding,"_reports":d,"_report_hashes":{k:hashlib.sha256((root/"artifacts"/f"comparator-{k}.json").read_bytes()).hexdigest() for k in d}}
+            from scripts.claim_court_verifier import check_claim_binding
+            (root/"PRAComparator/SolutionAxiom.lean").write_text("theorem pra_target : True := by trivial -- changed")
+            self.assertIs(check_claim_binding(root,loaded,Path("bundle"),"Mujshanan/RMC","a"*40),Check.INVALID)
+
     def test_exact_byte_binding_detects_statement_swap(self):
         d=docs()
         with tempfile.TemporaryDirectory() as td:
