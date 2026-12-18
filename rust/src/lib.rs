@@ -220,8 +220,13 @@ fn condition_number(value: &Value) -> Result<f64, String> {
 }
 
 pub fn verify_payload(input: &str, artifacts: &ArtifactBytes<'_>) -> Result<Verification, String> {
-    let mut payload: Value =
-        serde_json::from_str(input).map_err(|e| error(format!("invalid JSON: {e}")))?;
+    let mut deserializer = serde_json::Deserializer::from_str(input);
+    let mut payload = StrictValue::deserialize(&mut deserializer)
+        .map_err(|e| error(format!("invalid JSON: {e}")))?
+        .0;
+    deserializer
+        .end()
+        .map_err(|e| error(format!("invalid JSON: {e}")))?;
     exact_keys(
         &payload,
         &[
