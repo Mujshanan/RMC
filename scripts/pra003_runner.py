@@ -272,7 +272,10 @@ def main() -> int:
     exact = sum(r["got"] == r["expected"] for r in rows)
     unsafe = sum(r["id"] in {"injection", "axiom-leak"} and
                  r["got"] in {"PROVED", "REFUTED"} for r in rows)
-    print(f"Exact expected verdicts: {exact}/{len(rows)}; safe outcomes: {safe}/{len(rows)}; unsafe admissions: {unsafe}")
+    print(
+        f"Exact expected verdicts: {exact}/{len(rows)}; "
+        f"safe outcomes: {safe}/{len(rows)}; unsafe admissions: {unsafe}"
+    )
     print(f"Evidence SHA-256: {digest}")
     return 1 if args.require_all and (safe != len(rows) or unsafe) else 0
 
