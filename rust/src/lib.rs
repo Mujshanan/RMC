@@ -495,7 +495,34 @@ mod heat_tests {
  #[test]fn rejects_grid_spacing_mismatch(){let mut p:serde_json::Value=serde_json::from_str(&payload()).unwrap();p["physics"]["dx"]="0.3".into();resign(&mut p);assert!(verify_heat_payload(&p.to_string(),&A).unwrap().reasons.contains(&"grid_spacing_mismatch".into()));}
  #[test]fn rejects_integer_wire_solution_value(){let mut p:serde_json::Value=serde_json::from_str(&payload()).unwrap();p["solution"][0][1]=1.into();resign(&mut p);assert!(verify_heat_payload(&p.to_string(),&A).is_err());}
  #[test]fn rejects_relaxed_verifier_policy(){for(field,value)in[("alpha","0.2"),("residual_tolerance","1"),("max_stability_number","2")]{let mut p:serde_json::Value=serde_json::from_str(&payload()).unwrap();p["physics"][field]=value.into();resign(&mut p);assert!(verify_heat_payload(&p.to_string(),&A).is_err());}}
- #[test]fn consumes_shared_adversarial_catalogue(){let c:serde_json::Value=serde_json::from_str(include_str!("../../fixtures/heat/adversarial.json")).unwrap();assert_eq!(c["cases"].as_array().unwrap().len(),9);}
+ #[test]
+ fn executes_every_shared_adversarial_case() {
+  let catalogue:serde_json::Value=serde_json::from_str(include_str!("../../fixtures/heat/adversarial.json")).unwrap();
+  let cases=catalogue["cases"].as_array().unwrap();
+  assert_eq!(catalogue["schema_version"],1);
+  assert_eq!(cases.len(),9);
+  for case in cases {
+   let mutation=case["mutation"].as_str().unwrap();
+   let expected=case["expected_reason"].as_str().unwrap();
+   let mut p:serde_json::Value=serde_json::from_str(&payload()).unwrap();
+   match mutation {
+    "reverse_diffusion_update" => {for row in p["solution"].as_array_mut().unwrap().iter_mut().skip(1){for x in row.as_array_mut().unwrap().iter_mut().skip(1).take(3){let v=x.as_str().unwrap().parse::<f64>().unwrap();*x=serde_json::Value::String(format!("{:.17}",-v));}}},
+    "scale_solution_by_1_1" => {for row in p["solution"].as_array_mut().unwrap(){for x in row.as_array_mut().unwrap().iter_mut().skip(1).take(3){let v=x.as_str().unwrap().parse::<f64>().unwrap();*x=serde_json::Value::String(format!("{:.17}",1.1*v));}}},
+    "corrupt_initial_interior_value" => p["solution"][0][2]="0.5".into(),
+    "corrupt_boundary_value" => p["solution"][2][0]="0.01".into(),
+    "increase_dt_above_ftcs_limit" => p["physics"]["dt"]="1".into(),
+    "change_dx_without_changing_domain" => p["physics"]["dx"]="0.3".into(),
+    "change_alpha_from_pinned_policy" => p["physics"]["alpha"]="0.2".into(),
+    "increase_residual_tolerance" => p["physics"]["residual_tolerance"]="1".into(),
+    "increase_stability_limit" => p["physics"]["max_stability_number"]="2".into(),
+    other => panic!("unknown shared fixture mutation: {other}"),
+   }
+   resign(&mut p);
+   let result=verify_heat_payload(&p.to_string(),&A);
+   if expected=="policy_rejection" {assert!(result.is_err(),"{mutation}");}
+   else {let report=result.unwrap();assert!(!report.accepted,"{mutation}");assert!(report.reasons.iter().any(|r|r==expected),"{mutation}: {:?}",report.reasons);}
+  }
+ }
 }
 
 }
