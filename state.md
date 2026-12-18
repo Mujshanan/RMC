@@ -2,7 +2,7 @@
 
 **Updated:** 2026-12-18  
 **Branch:** `feat/rmc-05-heat-equation-benchmark`  
-**Overall pilot completion:** **70%** — implementation and CI gates are substantially complete; independent review and assurance work remain. This is a project-management estimate, not a correctness probability.
+**Overall pilot completion:** **75%** — implementation and CI gates are substantially complete; independent review and assurance work remain. This is a project-management estimate, not a correctness probability.
 
 ## Phase tracking
 
@@ -14,7 +14,7 @@
 | RMC-04 hash-bound evidence and profiling | 100% | PR #5 draft | Merge only with parent PR and review |
 | RMC-05 finite-grid heat benchmark | 100% | PR #6 draft | Fresh CI plus independent review |
 | Shared golden payload and adversarial vectors | 100% | Implemented; CI running | Python/Rust exact digest and vector parity |
-| Canonical JSON conformance and parser hardening | 20% | Open | Duplicate-key, Unicode, integer-boundary, negative-zero vectors |
+| Canonical JSON conformance and parser hardening | 50% | In progress | Duplicate-key rejection and golden payload pass; Unicode, integer-boundary, negative-zero vectors remain |
 | Independent numerical/security review | 0% | Not started externally | Written review and resolved findings |
 | Provenance/source-execution assurance | 0% | Not designed | Explicit evidence model; hashes alone are insufficient |
 | CAL admission/integration | 0% | Deferred | Independent review and explicit CAL adapter contract |
@@ -24,8 +24,8 @@
 - RMC-04 Lean profiling, Rust formatting/tests, and artifact capture passed on the profiling branch.
 - RMC-05 Python: 28 tests and Ruff passed on PR head `5097d522`.
 - RMC-05 Lean 4.37.0 build and profiler capture passed on PR head `5097d522`.
-- Rust formatting passed; all 16 Rust tests passed on PR head `5097d522`.
-- The latest branch head includes the preliminary audit report; it does not change executable code beyond the CI-tested implementation commit.
+- Rust formatting passed; all 18 Rust tests passed after strict duplicate-key parsing.
+- The latest branch head includes the preliminary audit report and status documentation; executable changes were CI-tested.
 
 ## Blocking items
 
