@@ -1,6 +1,7 @@
 name: pra-comparator
 
 on:
+  workflow_dispatch:
   push:
     branches: ["feat/rmc-pra-003-isolation-provenance"]
   pull_request:
