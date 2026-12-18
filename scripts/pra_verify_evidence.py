@@ -218,7 +218,8 @@ def verify(doc: object) -> list[str]:
         }
         for key, (minimum, maximum) in bounds.items():
             value = limits.get(key)
-            if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+            if (isinstance(value, bool) or not isinstance(value, int)
+                    or not minimum <= value <= maximum):
                 errors.append(f"execution limit {key} outside verifier policy")
         if limits.get("process_group") is not True:
             errors.append("process-group isolation not declared")
@@ -246,7 +247,10 @@ def main() -> int:
         return 1
     print("Evidence structure, fixture identity, output hashes and verdict consistency: VALID")
     print("Digest:", doc["envelope_sha256"])
-    print("Note: this does not authenticate execution; replay and attestation remain separate checks.")
+    print(
+        "Note: this does not authenticate execution; replay and attestation "
+        "remain separate checks."
+    )
     if args.require_attestation:
         result = subprocess.run(
             ["gh", "attestation", "verify", str(args.evidence), "--repo", args.repo],
