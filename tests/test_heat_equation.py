@@ -1,6 +1,7 @@
 # ruff: noqa: E501, E701, E702
 import hashlib
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,7 @@ from rmc.heat_equation import (
     canonical,
     _strict_integer,
     _unique_object,
+    _parse_decimal,
     solve_heat_equation,
     verify_heat_payload,
 )
@@ -158,3 +160,14 @@ def test_shared_canonical_json_conformance_vectors():
                     object_pairs_hook=_unique_object,
                     parse_int=_strict_integer,
                 )
+
+
+def test_shared_decimal_string_grammar_vectors():
+    vectors = json.loads((FIX / "decimal_vectors.json").read_text())
+    assert vectors["schema_version"] == 1
+    for vector in vectors["vectors"]:
+        if vector["valid"]:
+            assert math.isfinite(_parse_decimal(vector["value"]))
+        else:
+            with pytest.raises(ValueError):
+                _parse_decimal(vector["value"])
