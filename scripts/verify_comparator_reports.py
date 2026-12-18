@@ -5,6 +5,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+REQUIRED_PARANOID_KERNELS = {
+    "Lean default", "Lean paranoid", "con-leche", "con-ron", "lean4lean", "nanoda"
+}
+
 CASES = {
     "positive": ("accepted", None),
     "axiom": ("failure", "check_axioms"),
@@ -35,6 +39,10 @@ def main() -> int:
         if case == "positive":
             if not isinstance(kernels, dict) or not kernels:
                 print("INVALID positive: no kernel reports")
+                return 1
+            missing = REQUIRED_PARANOID_KERNELS - set(kernels)
+            if missing:
+                print(f"INVALID positive: missing paranoid checkers: {sorted(missing)}")
                 return 1
             failed = [
                 name for name, result in kernels.items()
