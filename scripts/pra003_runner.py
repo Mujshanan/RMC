@@ -46,10 +46,33 @@ def host_diagnostics() -> dict[str, object]:
         "cgroup_cpuset_cpus": read("/sys/fs/cgroup/cpuset.cpus.effective"),
         "proc_meminfo": read("/proc/meminfo"),
         "proc_self_status": read("/proc/self/status"),
+        "proc_self_cgroup": read("/proc/self/cgroup"),
+        "proc_self_mountinfo": read("/proc/self/mountinfo"),
         "rlimit_nproc": list(resource.getrlimit(resource.RLIMIT_NPROC)),
         "rlimit_as": list(resource.getrlimit(resource.RLIMIT_AS)),
         "rlimit_stack": list(resource.getrlimit(resource.RLIMIT_STACK)),
     }
+
+
+def process_snapshot() -> dict[str, int]:
+    processes = threads = 0
+    try:
+        entries = list(Path("/proc").iterdir())
+    except OSError:
+        return {"processes": -1, "threads": -1}
+    for entry in entries:
+        if not entry.name.isdigit():
+            continue
+        processes += 1
+        try:
+            status = (entry / "status").read_text(encoding="utf-8")
+            for line in status.splitlines():
+                if line.startswith("Threads:"):
+                    threads += int(line.split()[1])
+                    break
+        except (OSError, ValueError, IndexError):
+            continue
+    return {"processes": processes, "threads": threads}
 
 
 def sha(data: bytes) -> str:
@@ -201,9 +224,16 @@ def main() -> int:
           flush=True)
     print("PRA-003 LEAN RUNTIME ENV: " + json.dumps(LEAN_RUNTIME_ENV, sort_keys=True),
           flush=True)
-    rows = [run_case(c, cmd, args.timeout, args.cpu_seconds,
-                     args.memory_mib * 1024 * 1024, LEAN_RUNTIME_ENV)
-            for c in CASES]
+    rows = []
+    for case in CASES:
+        before = process_snapshot()
+        row = run_case(case, cmd, args.timeout, args.cpu_seconds,
+                       args.memory_mib * 1024 * 1024, LEAN_RUNTIME_ENV)
+        after = process_snapshot()
+        row["process_snapshot_before"] = before
+        row["process_snapshot_after"] = after
+        rows.append(row)
+        print(f"PRA-003 PROCESS SNAPSHOT {case.case_id}: before={before} after={after}", flush=True)
     for row in rows:
         ok = row["got"] == row["expected"]
         print(f"{row['id']:14s} {row['got']:12s} {'OK' if ok else 'MISS'} {row['detail']}")
